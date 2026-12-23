@@ -1,3 +1,7 @@
 # ccutillib
 
 Code Chi installation utilities. The initial charter is under review.
+
+## Test targets
+
+Once a Cargo workspace is present, `make test GROUP=unit|integration|all` runs the selected workspace tests offline. `make test-one DIR=crates/<crate> GROUP=unit|integration|all` selects a crate by directory name. The default tier is `unit`; `GROUP` takes precedence, and a tier supplied in `CLASS` is used only when `GROUP` is empty. Both targets fail if the test command fails or no tests pass. `make check` (also available as `make clippy`) runs offline workspace Clippy on all targets with warnings treated as errors.
