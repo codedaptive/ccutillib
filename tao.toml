@@ -1,0 +1,11 @@
+version = 1
+owner = "Ccutillib-Orc"
+baseline = ["standard@3"]
+
+[[override]]
+rule = "tm-change-adds-doc-comment-rust"
+off = true
+
+[[override]]
+rule = "tm-change-adds-comment-rust"
+exclude = ["crates/*/src/**/*_tests.rs", "crates/*/tests/**"]
