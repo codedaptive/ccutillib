@@ -20,8 +20,8 @@ clippy: check
 
 test-one:
 	@test -n "$(DIR)" || { echo "test-one: set DIR"; exit 2; }
-	@case "$(DIR)" in crates/*) ;; *) echo "test-one: DIR must be crates/<crate>"; exit 2 ;; esac
-	$(call run_counted,test-one,-p $(word 2,$(subst /, ,$(DIR))) $(call kind_args,$(TIER)))
+	@case "$(DIR)" in .|crates|crates/|crates/*) ;; *) echo "test-one: DIR must be ., crates or crates/<crate>"; exit 2 ;; esac
+	$(call run_counted,test-one,$(if $(filter . crates crates/,$(DIR)),--workspace,-p $(word 2,$(subst /, ,$(DIR)))) $(call kind_args,$(TIER)))
 
 test:
 	$(call run_counted,test,--workspace $(call kind_args,$(TIER)))

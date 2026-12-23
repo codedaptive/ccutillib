@@ -31,7 +31,8 @@ Any other `CLASS` is zone.mk's queue class and is ignored here. With neither, th
 |---|---|
 | `make test [GROUP=<tier>]` | the tier's tests across the whole workspace |
 | `make test-one DIR=crates/<crate> [GROUP=<tier>]` | the tier's tests in one crate, the package named by `DIR`'s second segment |
-| `make check` (alias `make clippy`) | `cargo clippy --workspace --all-targets -- -D warnings` |
+| `make test-one DIR=.` (or `DIR=crates`, `DIR=crates/`) `[GROUP=<tier>]` | the tier's tests across the whole workspace |
+| `make check` (alias `make clippy`) | `cargo clippy --offline --workspace --all-targets -- -D warnings` |
 
 `CARGO` overrides the cargo binary. `CARGO_TEST_ARGS` is appended to the cargo test call.
 
@@ -40,6 +41,6 @@ Any other `CLASS` is zone.mk's queue class and is ignored here. With neither, th
 - cargo test exits non-zero: the target exits with cargo's code.
 - Zero tests passed: exit 1, `no test ran`. An empty suite is never a pass.
 - An unknown tier: exit 2.
-- `test-one` without `DIR`, or with a `DIR` outside `crates/`: exit 2.
+- `test-one` without `DIR`, or with a `DIR` other than `.`, `crates` or `crates/<crate>`: exit 2.
 
 On success the target prints `<target>: <n> passed`, where `n` sums every `test result: ok` line.
