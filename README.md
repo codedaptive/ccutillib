@@ -1,6 +1,6 @@
 # ccutillib
 
-Code Chi installation utilities. The initial charter is under review.
+Code Chi installation utilities. The installer scope is accepted for specification; the installer is not yet implemented. See [SPEC.md](SPEC.md) for the scope and open questions.
 
 ## Test targets
 
