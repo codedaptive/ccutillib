@@ -1,11 +1,12 @@
 ---
-version: v0.2
-status: build and test interface in effect; installer scope accepted for specification (creator #204), not yet implemented
+version: v0.3
+status: build and test interface in effect; installer scope accepted for specification (creator #204); first units proposed, pending review; not implemented
 ---
 
 # ccutillib specification
 
-This file holds the repository's build and test interface (§1–2) and the installer library's specification (§3).
+This file holds the repository's build and test interface (§1–2), the installer library's specification (§3) and its
+proposed first units (§4).
 The installer is specified, not implemented: no installer code and no release until review allows it.
 
 ## 1. Build and test interface
@@ -103,17 +104,84 @@ macOS on Apple Silicon (arm64) only; Linux x86_64; Windows x86_64; and every oth
 Intel macOS (x86_64-apple-darwin) is not supported: there the library reports the platform as unsupported and changes
 nothing. Where a client does not exist on a platform, the library says so and moves on.
 
-### 3.8 Tests
+### 3.8 Test plan
 
-- Every test runs against a disposable client home and service fixtures under the team folder. No test reads or
-  writes a real client configuration or registers a real service.
-- Each supported client has its own tests: discovery; install; a second install changing nothing; a declined consent
-  writing nothing; uninstall removing only its own entries and leaving the rest byte-for-byte unchanged.
-- Each config format has its own parser test.
-- Service registration is tested register and unregister against fixtures; it is proven on Linux and Windows as well
-  as macOS (rule 18).
+**Isolation.** Every test runs against disposable fixtures under the team folder: a fake client home per test, with
+`HOME` (and the platform's config and app-data roots) pointed into it, and service fixtures in place of launchd,
+systemd and the Windows task scheduler. No test reads or writes a real client configuration, runs a real client
+CLI, or registers a real service. A test that finds itself pointed at a real home fails before it writes.
+
+**Kinds** (rule 11). Pure logic (descriptor validation, platform selection, permission tiering, entry building) is
+proven by unit tests with no file system. Anything that reads or writes a fixture home or a service fixture is an
+integration test.
+
+**Per client** (Claude Code, Codex, Grok Build, Antigravity), each its own tests:
+1. Discovery: present when its marker is in the fixture home; absent otherwise; absent on a platform where the
+   client does not exist, with that reported.
+2. Install: the server entry, skills, hooks and permissions land where the client reads them.
+3. A second install changes no byte.
+4. A declined consent writes nothing for that client, while a consenting client in the same run is installed.
+5. Foreign entries survive: a config holding another tool's entries keeps them byte-for-byte through install and
+   uninstall.
+6. Uninstall removes exactly what install wrote, and a second uninstall changes nothing.
+7. Where the client has its own CLI for the change, a stand-in CLI in the fixture records the calls made, and the
+   config file is not edited directly.
+
+**Per config format** (JSON, TOML, YAML): round-trip keeps unrelated content; a malformed file is reported and left
+unchanged; one format is never written into another's file.
+
+**Permissions:** the written entries match the tool's declared tiers and nothing wider; existing entries are never
+removed or widened.
+
+**Service registration:** register and unregister against each platform's service fixture; registering twice
+changes nothing; unregister leaves other services alone. Proven on Linux and Windows as well as macOS (rule 18),
+since it depends on the platform.
+
+**Platforms:** Intel macOS is reported unsupported and nothing is written (§4.2).
 
 ### 3.9 Open
 
 - A tool with only a stdio MCP server (Xiu): whether the library writes a stdio entry for it, or every wired tool
   must run an HTTP server. Bob decides; nothing that depends on it is built until he does.
+
+## 4. Proposed first units (pending review)
+
+Proposals only. Neither is approved for implementation, and no code exists. Each is pure: it takes plain values,
+touches no file, process, network or clock, and is proven by unit tests alone, so it needs no fixtures. The fixtures
+of §3.8 begin with the first unit that touches a client home.
+
+### 4.1 Tool descriptor and its validation (§3.2)
+
+**Contract.** A tool descriptor is a plain value holding:
+- name: the identifier the tool's entries are written under;
+- binary: the tool's executable;
+- server: an HTTP address, a stdio command, or both;
+- skills and hooks: lists of relative paths inside the tool's own files;
+- service: optional, the command and arguments the platform starts;
+- tools: each tool's name and its tier (read, additive write, change, destructive).
+
+Validation takes a descriptor and returns either the descriptor, accepted, or every problem found, each naming its
+field. It never stops at the first problem and never changes anything. A descriptor is rejected when:
+- the name is empty or holds characters outside lower-case letters, digits and `-`;
+- the binary is empty;
+- it has no server at all;
+- an HTTP address is not an `http` URL on a loopback host;
+- a skill or hook path is absolute or climbs out with `..`;
+- a service is present with an empty command;
+- a tool name is empty or appears twice.
+
+Whether a stdio-only descriptor may be wired is §3.9's open question; validation accepts it, and wiring decides.
+
+**Tests.** One unit test per rejection rule, each with a descriptor broken in that one way; one accepting a full
+valid descriptor; one showing a descriptor broken in several ways reports every problem.
+
+### 4.2 Platform selection (§3.7)
+
+**Contract.** Takes an operating system and an architecture as plain values (never probing the machine itself) and
+returns either a supported platform or unsupported with the reason. Supported: macOS arm64, Linux x86_64, Windows
+x86_64, and any other target Code Chi lists as supported, added to the list by name. Intel macOS (macOS x86_64) is
+unsupported with the reason that Intel macOS is retired, and every other pair not on the list is unsupported with the
+reason that it is not a supported target. A caller given unsupported writes nothing.
+
+**Tests.** One unit test per supported pair returning it; Intel macOS returning unsupported with its reason; one
+unlisted pair returning unsupported.
