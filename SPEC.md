@@ -1,5 +1,5 @@
 ---
-version: v0.5
+version: v0.6
 status: build and test interface in effect; installer scope accepted for specification (creator #204); ccsrvlib contract, file ownership safeguards and first units proposed, pending Bob; not implemented
 ---
 
@@ -246,6 +246,6 @@ until then they are unsupported. Any other target Code Chi comes to support is a
 unsupported with the reason that Intel macOS is retired, and every other pair not on the list is unsupported with the
 reason that it is not a supported target. A caller given unsupported writes nothing.
 
-**Tests.** Five unit tests: macOS arm64, Linux x86_64 and Windows x86_64 each return supported; Intel macOS returns
-unsupported as retired; Linux arm64 returns unsupported as not a supported target (this test changes when Linux
-arm64 joins the list).
+**Tests.** Six unit tests: macOS arm64, Linux x86_64 and Windows x86_64 each return supported; Intel macOS returns
+unsupported as retired; Linux arm64 returns unsupported as not a supported target; Windows arm64 returns unsupported
+as not a supported target. Each arm64 test changes to supported when its platform joins the list.
