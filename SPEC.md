@@ -44,3 +44,9 @@ Any other `CLASS` is zone.mk's queue class and is ignored here. With neither, th
 - `test-one` without `DIR`, or with a `DIR` other than `.`, `crates` or `crates/<crate>`: exit 2.
 
 On success the target prints `<target>: <n> passed`, where `n` sums every `test result: ok` line.
+
+## 2. Crates
+
+`crates/bootstrap-smoke` is test-only, with `publish = false`. Its one function, `greet(name)`, returns
+`hello, <name>`, so the test targets have a real test to count. It holds no installer logic, and it is removed when
+the approved charter names the product crates.
