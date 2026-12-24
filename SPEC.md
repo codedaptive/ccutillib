@@ -1,5 +1,5 @@
 ---
-version: v0.6
+version: v0.7
 status: build and test interface in effect; installer scope accepted for specification (creator #204); ccsrvlib contract, file ownership safeguards and first units proposed, pending Bob; not implemented
 ---
 
@@ -193,6 +193,38 @@ repair rewrites only the HTTP entries.
   digest; anything changed is left, and uninstall says so. A recorded service whose file is already gone is still
   unregistered.
 - **One line per path.** A path or value holding a control character is refused before anything runs or is written.
+
+### 3.11 Overrides for blocking rules (proposal; Bob via creator #390)
+
+Every rule in this library that blocks an action has its own override. Each override is off by default, so the
+default behaviour is the one described above. There is no setting that turns off more than one rule. An override
+reaches the library as a plain value in the tool's install or uninstall call. The tool decides how its user sets
+it, for example a flag named after the setting. The library never reads an override from the environment or from
+a file. Every refusal or skip prints the reason and the setting that would allow the action:
+`<what> <path or item>: <reason> (override: <setting>)`.
+
+| Rule (section) | Default | Setting | Scope | Effect when on |
+|---|---|---|---|---|
+| Unsupported platform (§3.7, §4.2) | refuse, write nothing | `allow-unsupported-platform` | one run | installs as if the platform were supported; reported as unsupported in the output |
+| Foreign or changed file (§3.10) | skip and report | `overwrite-unowned-files` | one run, every client the run touches | overwrites the file and records it with its new digest |
+| Changed file at uninstall (§3.10) | leave and report | `remove-changed-files` | one run | removes recorded files and entries even if they changed |
+| Control character (§3.10) | refuse before anything runs | `allow-control-characters` | one run | writes the value as given, through the format's parser |
+| Server not stopped (§3.5) | write nothing | `write-service-while-running` | one run | writes and registers the service with the server still running |
+| Permissions wider than declared (§3.4) | never wider than the tool declares | `allow-wider-permissions` | one run, the tools named in the call | writes the named tools at the tier given in the call |
+| Descriptor rule (§4.1) | reject the descriptor | `accept-<rule>`, one per rejection rule in §4.1 | one run | that one rule is not checked; every other rule still is |
+
+Declined consent (§3.4) is not in the table, because the user makes that choice, not the library. The
+state-directory boundary (§3.5) is not in it either, because it divides the work with ccsrvlib and blocks no
+action of this library. No test overrides "never overwrite a real client configuration": every test runs in a
+temporary home (§3.8).
+
+**Tests (planned).** Each setting gets two tests. With the setting off, the action is refused and the output names
+the setting. With it on, the action takes place. The §4.1 and §4.2 overrides are unit tests of those pure units.
+The file, service and permission overrides are fixture tests in a temporary home (§3.8).
+
+**Existing hardcoded blockers.** The library has no code yet, so it has none. In the build, `make test` fails on
+zero tests (§1, "an empty suite is never a pass"). That rule is process, so it goes to Ccutillib-Orc, for
+prioritization by creator.
 
 ## 4. Proposed first units (pending review)
 
