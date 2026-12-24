@@ -1,5 +1,5 @@
 ---
-version: v0.7
+version: v0.8
 status: build and test interface in effect; installer scope accepted for specification (creator #204); ccsrvlib contract, file ownership safeguards and first units proposed, pending Bob; not implemented
 ---
 
@@ -206,21 +206,31 @@ a file. Every refusal or skip prints the reason and the setting that would allow
 | Rule (section) | Default | Setting | Scope | Effect when on |
 |---|---|---|---|---|
 | Unsupported platform (§3.7, §4.2) | refuse, write nothing | `allow-unsupported-platform` | one run | installs as if the platform were supported; reported as unsupported in the output |
-| Foreign or changed file (§3.10) | skip and report | `overwrite-unowned-files` | one run, every client the run touches | overwrites the file and records it with its new digest |
+| Foreign file, or a file changed since install wrote it (§3.10) | skip and report | `overwrite-unowned-files` | one run, every client the run touches | overwrites the file, whether foreign or changed, and records it with its new digest |
 | Changed file at uninstall (§3.10) | leave and report | `remove-changed-files` | one run | removes recorded files and entries even if they changed |
-| Control character (§3.10) | refuse before anything runs | `allow-control-characters` | one run | writes the value as given, through the format's parser |
+| Control character in a value that is not from the descriptor, such as a client config path (§3.10) | refuse before anything runs | `allow-control-characters` | one run | writes the value as given, through the format's parser |
+| Install record fails (§3.10) | write nothing | `write-without-record` | one run | writes anyway and reports each file as unrecorded; uninstall cannot remove those files |
+| Malformed config file (§3.8) | report and leave the file | `replace-malformed-files` | one run, the clients named in the call | replaces the file with one holding only this tool's entries; the old file is kept beside it as `<file>.malformed` |
+| Entry this tool did not write (§3.4) | never widened or removed | `change-unowned-entries` | one run, the entries named in the call | widens or removes the named entries |
 | Server not stopped (§3.5) | write nothing | `write-service-while-running` | one run | writes and registers the service with the server still running |
 | Permissions wider than declared (§3.4) | never wider than the tool declares | `allow-wider-permissions` | one run, the tools named in the call | writes the named tools at the tier given in the call |
-| Descriptor rule (§4.1) | reject the descriptor | `accept-<rule>`, one per rejection rule in §4.1 | one run | that one rule is not checked; every other rule still is |
+| Descriptor rule (§4.1) | reject the descriptor | `accept-<rule>`, one per rejection rule in §4.1 (eight) | one run | that one rule is not checked; every other rule still is |
 
-Declined consent (§3.4) is not in the table, because the user makes that choice, not the library. The
-state-directory boundary (§3.5) is not in it either, because it divides the work with ccsrvlib and blocks no
-action of this library. No test overrides "never overwrite a real client configuration": every test runs in a
+**Control characters.** A value in the descriptor is checked by §4.1, so it passes only with
+`accept-control-characters`, and `allow-control-characters` does not cover it. A value from anywhere else passes
+only with `allow-control-characters`. Neither setting implies the other.
+
+**Not in the table.** Declined consent (§3.4) is the user's choice, not a rule of the library. The state-directory
+boundary (§3.5) divides the work with ccsrvlib and blocks no action of this library. "One format is never written
+into another's file" (§3.6) blocks no action: the library always writes a file in that file's own format, so there
+is nothing to allow. No test overrides "never overwrite a real client configuration": every test runs in a
 temporary home (§3.8).
 
 **Tests (planned).** Each setting gets two tests. With the setting off, the action is refused and the output names
-the setting. With it on, the action takes place. The §4.1 and §4.2 overrides are unit tests of those pure units.
-The file, service and permission overrides are fixture tests in a temporary home (§3.8).
+the setting. With it on, the action takes place. That is 34 tests:
+- `allow-unsupported-platform`: 2 unit tests of §4.2.
+- The eight `accept-<rule>` settings: 16 unit tests of §4.1.
+- The other eight settings: 16 fixture tests in a temporary home (§3.8).
 
 **Existing hardcoded blockers.** The library has no code yet, so it has none. In the build, `make test` fails on
 zero tests (§1, "an empty suite is never a pass"). That rule is process, so it goes to Ccutillib-Orc, for
