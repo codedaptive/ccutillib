@@ -1,6 +1,7 @@
 CARGO ?= cargo
 TIER = $(or $(strip $(GROUP)),$(filter unit integration all,$(CLASS)),unit)
-.PHONY: check clippy test-one test
+TING_DIR = $(CURDIR)/.ccting
+.PHONY: check clippy test-one test clean tingclean
 
 kind_args = $(if $(filter unit,$(1)),--lib,$(if $(filter integration,$(1)),--test *,$(if $(filter all,$(1)),--lib --test *,BAD)))
 
@@ -25,3 +26,15 @@ test-one:
 
 test:
 	$(call run_counted,test,--workspace $(call kind_args,$(TIER)))
+
+clean: tingclean
+
+tingclean:
+	@if [ ! -d "$(TING_DIR)" ] || [ -L "$(TING_DIR)" ]; then echo "tingclean: no Ting index owned by $(CURDIR); nothing removed"; exit 0; fi; \
+	if command -v ccting >/dev/null 2>&1; then ccting project remove "$(CURDIR)" >/dev/null 2>&1 || true; fi; \
+	cd "$(TING_DIR)" || exit 1; n=0; bytes=0; \
+	for f in ccting.db ccting.db-shm ccting.db-wal ccting-search*.db ccting-search*.db-shm ccting-search*.db-wal; do \
+		[ -f "$$f" ] && [ ! -L "$$f" ] || continue; \
+		b=$$(wc -c < "$$f"); rm -f "$$f" || exit 1; n=$$((n + 1)); bytes=$$((bytes + b)); \
+	done; \
+	echo "tingclean: removed $$n Ting files from $(TING_DIR), $$bytes bytes reclaimed"
