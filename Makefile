@@ -27,7 +27,9 @@ test-one:
 test:
 	$(call run_counted,test,--workspace $(call kind_args,$(TIER)))
 
-clean: tingclean
+clean:
+	@if [ ! -d "$(CURDIR)/target" ] || [ -L "$(CURDIR)/target" ]; then echo "clean: no build output owned by $(CURDIR); nothing removed"; exit 0; fi; \
+	env -u CARGO_TARGET_DIR $(CARGO) clean --manifest-path "$(CURDIR)/Cargo.toml"
 
 tingclean:
 	@if [ ! -d "$(TING_DIR)" ] || [ -L "$(TING_DIR)" ]; then echo "tingclean: no Ting index owned by $(CURDIR); nothing removed"; exit 0; fi; \
