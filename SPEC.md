@@ -1,6 +1,6 @@
 ---
-version: v0.3
-status: build and test interface in effect; installer scope accepted for specification (creator #204); first units proposed, pending review; not implemented
+version: v0.4
+status: build and test interface in effect; installer scope accepted for specification (creator #204); ccsrvlib contract, file ownership safeguards and first units proposed, pending Bob; not implemented
 ---
 
 # ccutillib specification
@@ -61,8 +61,9 @@ way and a client fix made once reaches every tool. It has no crate name, release
 
 ### 3.2 Input
 
-A tool describes itself in plain values: its name, its binary, its MCP server's HTTP address or stdio command, its
-skills, its hooks, its background service, and its tools with each tool's permission tier. The library needs nothing
+A tool describes itself in plain values (§4.1): its name, its binary, its stdio relay command, its HTTP port when it
+has one, its skills, its hooks, its login service when it has one, and its tools with each tool's permission tier.
+The values about the server come from ccsrvlib's identity, passed through by the tool. The library needs nothing
 from any Code Chi tool or from MOOT at run time.
 
 ### 3.3 Clients
@@ -75,21 +76,44 @@ is built. The library never writes `~/.cursor`.
 
 1. **Discovery.** Finds which supported clients are present on the machine.
 2. **Consent.** Asks the user for each client found, and changes nothing for a client without an explicit yes.
-3. **Server entry.** Wires the tool's MCP server into each consenting client: an HTTP entry pointing at the server's
-   address, and a stdio entry only for a client that cannot speak HTTP.
+3. **Server entry.** Wires the tool's MCP server into each consenting client: an HTTP entry at
+   `http://127.0.0.1:<port>/mcp`, and a stdio entry with the relay command only for a client that cannot speak HTTP.
 4. **Skills and hooks.** Installs the tool's skills where the client reads skills and its hooks where it takes hooks.
 5. **Least permissions.** Writes the tool's permissions in tiers (read, additive write, change, destructive), from
    the tool's own list. It grants no more than the tool declares and adds to the client's permissions; it never
    removes or widens an entry it did not write.
 6. **Service registration** (§3.5), when the tool has a background service.
-7. **Uninstall.** Removes exactly what it wrote, and leaves every other entry byte-for-byte as it was.
+7. **Uninstall.** Removes exactly what it wrote, and leaves every other entry byte-for-byte as it was (§3.10).
 
-### 3.5 Service registration, apart from server ownership
+### 3.5 Service registration and the ccsrvlib contract (proposal, pending Bob)
 
-ccsrvlib owns the dedicated server: building, starting, running and stopping it. This library only registers and
-unregisters the tool's service with the platform, from the command and address the tool gives it: a per-user launchd
-agent on macOS, a per-user systemd unit on Linux, a per-user logon task on Windows. It never builds, downloads or runs
-a binary or server. The values it takes from ccsrvlib are agreed with ccsrvlib before this section is built.
+**Ownership.** ccsrvlib owns the server: starting, supervising, locking, serving, stopping, and its state directory.
+This library registers and unregisters the tool's login service and writes client entries. It never links a server
+crate, never builds, downloads or runs a binary or server, never checks versions, and never reads, writes or deletes
+the tool's state directory.
+
+**Values from ccsrvlib's identity.** The tool name (`[a-z0-9-]`; it keys every entry, skill, hook, permission and
+the service), the binary's absolute path, the stdio relay command, the HTTP port, the service command, and the
+service environment as a list of name and value pairs, written as given. The library knows no variable names.
+
+**Port.** The port is recorded once by ccsrvlib and the server binds it on every restart. If another program holds
+it, the server turns HTTP off and keeps serving on its socket. Repair is re-running install: the tool asks ccsrvlib to
+pick a new port, and this library rewrites the HTTP entries; all else stays as it was.
+
+**Labels.** launchd `com.codedaptive.<name>` (in `~/Library/LaunchAgents`); systemd user unit `<name>.service`
+(in `$XDG_CONFIG_HOME/systemd/user` when that is set and absolute, else `~/.config/systemd/user`). These match the
+names Ting already uses, so an existing Ting install needs no migration.
+
+**Register.** The tool first stops any running server through ccsrvlib. If it cannot, nothing is written: a service
+started beside a server holding the lock would restart in a loop. Then the service file is recorded (§3.10), written
+and started.
+
+**Uninstall order.** (a) Remove the client entries, so no relay starts the server again. (b) Unregister the
+service. (c) The tool stops its running server through ccsrvlib. (d) Only on the user's purge does the tool delete
+its state directory; this library never does.
+
+**Pending scope.** Ting removes recorded login services on uninstall, and that behaviour is kept. Registering a
+login service in production, and any Windows service (a per-user logon task), are pending Bob (§3.9).
 
 ### 3.6 Config edits
 
@@ -100,7 +124,8 @@ a binary or server. The values it takes from ccsrvlib are agreed with ccsrvlib b
 
 ### 3.7 Platforms
 
-macOS on Apple Silicon (arm64) only; Linux x86_64; Windows x86_64; and every other target Code Chi already supports.
+macOS on Apple Silicon (arm64) only; Linux x86_64 and arm64; Windows x86_64 and arm64, each where Code Chi supports
+it; and every other target Code Chi already supports.
 Intel macOS (x86_64-apple-darwin) is not supported: there the library reports the platform as unsupported and changes
 nothing. Where a client does not exist on a platform, the library says so and moves on.
 
@@ -137,12 +162,35 @@ removed or widened.
 changes nothing; unregister leaves other services alone. Proven on Linux and Windows as well as macOS (rule 18),
 since it depends on the platform.
 
+**File ownership (§3.10):** a pre-existing file install did not write is skipped and reported; a file changed since
+install is left by uninstall and reported; a failed record leaves nothing written; a control character in a path is
+refused before anything runs.
+
+**Service contract (§3.5):** a running server that cannot be stopped leaves no service file; uninstall runs in the
+order of §3.5 against fixtures; nothing under the fixture state directory is read, written or deleted; a held-port
+repair rewrites only the HTTP entries.
+
 **Platforms:** Intel macOS is reported unsupported and nothing is written (§4.2).
 
 ### 3.9 Open
 
 - A tool with only a stdio MCP server (Xiu): whether the library writes a stdio entry for it, or every wired tool
   must run an HTTP server. Bob decides; nothing that depends on it is built until he does.
+- Login service scope: whether production install registers login services, and whether Windows gets one. Bob
+  decides.
+- Where the install record (§3.10) lives: outside the tool's state directory, one per tool.
+- ccsrvlib's agreement that the port reaches this library as a plain value from the tool.
+
+### 3.10 File ownership safeguards (proposal)
+
+- **Install record.** Before writing a file or entry, install records it, with a digest of what it writes, in the
+  tool's install record. A written file is always recorded; a record that fails leaves nothing written.
+- **Never overwrite.** A file already at a path that the record does not hold, or that changed since install wrote
+  it, is left as it is, and install says it skipped it.
+- **Remove only what is unchanged.** Uninstall removes a recorded file or entry only when it still matches its
+  digest; anything changed is left, and uninstall says so. A recorded service whose file is already gone is still
+  unregistered.
+- **One line per path.** A path or value holding a control character is refused before anything runs or is written.
 
 ## 4. Proposed first units (pending review)
 
@@ -154,23 +202,25 @@ of §3.8 begin with the first unit that touches a client home.
 
 **Contract.** A tool descriptor is a plain value holding:
 - name: the identifier the tool's entries are written under;
-- binary: the tool's executable;
-- server: an HTTP address, a stdio command, or both;
+- binary: the absolute path of the tool's executable;
+- relay: the stdio relay command;
+- port: optional, the HTTP port; the HTTP entry is always `http://127.0.0.1:<port>/mcp`, so no host is ever taken;
 - skills and hooks: lists of relative paths inside the tool's own files;
-- service: optional, the command and arguments the platform starts;
+- service: optional, the command, its arguments and its environment as name and value pairs;
 - tools: each tool's name and its tier (read, additive write, change, destructive).
 
 Validation takes a descriptor and returns either the descriptor, accepted, or every problem found, each naming its
 field. It never stops at the first problem and never changes anything. A descriptor is rejected when:
 - the name is empty or holds characters outside lower-case letters, digits and `-`;
-- the binary is empty;
-- it has no server at all;
-- an HTTP address is not an `http` URL on a loopback host;
+- the binary is empty or not an absolute path;
+- the relay command is empty;
+- the port is 0;
+- any path or value holds a control character;
 - a skill or hook path is absolute or climbs out with `..`;
 - a service is present with an empty command;
 - a tool name is empty or appears twice.
 
-Whether a stdio-only descriptor may be wired is §3.9's open question; validation accepts it, and wiring decides.
+A descriptor with no port is accepted; whether it is wired over stdio is §3.9's open question.
 
 **Tests.** One unit test per rejection rule, each with a descriptor broken in that one way; one accepting a full
 valid descriptor; one showing a descriptor broken in several ways reports every problem.
@@ -178,8 +228,9 @@ valid descriptor; one showing a descriptor broken in several ways reports every 
 ### 4.2 Platform selection (§3.7)
 
 **Contract.** Takes an operating system and an architecture as plain values (never probing the machine itself) and
-returns either a supported platform or unsupported with the reason. Supported: macOS arm64, Linux x86_64, Windows
-x86_64, and any other target Code Chi lists as supported, added to the list by name. Intel macOS (macOS x86_64) is
+returns either a supported platform or unsupported with the reason. Supported: macOS arm64, Linux x86_64, Linux
+arm64, Windows x86_64 and Windows arm64 where Code Chi supports each, and any other target Code Chi lists as
+supported, added to the list by name. Intel macOS (macOS x86_64) is
 unsupported with the reason that Intel macOS is retired, and every other pair not on the list is unsupported with the
 reason that it is not a supported target. A caller given unsupported writes nothing.
 
