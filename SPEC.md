@@ -1,5 +1,5 @@
 ---
-version: v0.4
+version: v0.5
 status: build and test interface in effect; installer scope accepted for specification (creator #204); ccsrvlib contract, file ownership safeguards and first units proposed, pending Bob; not implemented
 ---
 
@@ -102,7 +102,9 @@ pick a new port, and this library rewrites the HTTP entries; all else stays as i
 
 **Labels.** launchd `com.codedaptive.<name>` (in `~/Library/LaunchAgents`); systemd user unit `<name>.service`
 (in `$XDG_CONFIG_HOME/systemd/user` when that is set and absolute, else `~/.config/systemd/user`). These match the
-names Ting already uses, so an existing Ting install needs no migration.
+names Ting already uses (`com.codedaptive.ccting` at `crates/cli-host/src/install/service/service_label.rs:4` and
+`ccting.service` at `systemd_unit_name.rs:5` in creator's Ting snapshot `ting-7917904d25`), so an existing Ting
+install needs no migration.
 
 **Register.** The tool first stops any running server through ccsrvlib. If it cannot, nothing is written: a service
 started beside a server holding the lock would restart in a loop. Then the service file is recorded (§3.10), written
@@ -124,8 +126,8 @@ login service in production, and any Windows service (a per-user logon task), ar
 
 ### 3.7 Platforms
 
-macOS on Apple Silicon (arm64) only; Linux x86_64 and arm64; Windows x86_64 and arm64, each where Code Chi supports
-it; and every other target Code Chi already supports.
+Supported now: macOS on Apple Silicon (arm64) only, Linux x86_64 and Windows x86_64. Linux arm64 and Windows arm64
+are supported once Code Chi ships for them, as is any other target Code Chi comes to support (§4.2).
 Intel macOS (x86_64-apple-darwin) is not supported: there the library reports the platform as unsupported and changes
 nothing. Where a client does not exist on a platform, the library says so and moves on.
 
@@ -222,17 +224,28 @@ field. It never stops at the first problem and never changes anything. A descrip
 
 A descriptor with no port is accepted; whether it is wired over stdio is §3.9's open question.
 
-**Tests.** One unit test per rejection rule, each with a descriptor broken in that one way; one accepting a full
-valid descriptor; one showing a descriptor broken in several ways reports every problem.
+**Tests.** Ten unit tests, each rejection test with a descriptor broken in that one way only:
+1. a name with an upper-case letter, and an empty name, are rejected;
+2. an empty binary, and a relative binary path, are rejected;
+3. an empty relay command is rejected;
+4. port 0 is rejected;
+5. a value with a newline is rejected;
+6. an absolute skill path, and a hook path with `..`, are rejected;
+7. a service with an empty command is rejected;
+8. an empty tool name, and a tool name given twice, are rejected;
+9. a full valid descriptor, and one with no port, are accepted;
+10. a descriptor broken in several ways reports every problem.
 
 ### 4.2 Platform selection (§3.7)
 
 **Contract.** Takes an operating system and an architecture as plain values (never probing the machine itself) and
-returns either a supported platform or unsupported with the reason. Supported: macOS arm64, Linux x86_64, Linux
-arm64, Windows x86_64 and Windows arm64 where Code Chi supports each, and any other target Code Chi lists as
-supported, added to the list by name. Intel macOS (macOS x86_64) is
+returns either a supported platform or unsupported with the reason. Supported now: macOS arm64, Linux x86_64 and
+Windows x86_64. Linux arm64 and Windows arm64 join the list, each with its own test, when Code Chi ships for them;
+until then they are unsupported. Any other target Code Chi comes to support is added the same way. Intel macOS
+(macOS x86_64) is
 unsupported with the reason that Intel macOS is retired, and every other pair not on the list is unsupported with the
 reason that it is not a supported target. A caller given unsupported writes nothing.
 
-**Tests.** One unit test per supported pair returning it; Intel macOS returning unsupported with its reason; one
-unlisted pair returning unsupported.
+**Tests.** Five unit tests: macOS arm64, Linux x86_64 and Windows x86_64 each return supported; Intel macOS returns
+unsupported as retired; Linux arm64 returns unsupported as not a supported target (this test changes when Linux
+arm64 joins the list).
