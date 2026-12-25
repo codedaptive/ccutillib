@@ -1,5 +1,5 @@
 ---
-version: v0.9
+version: v0.10
 status: build and test interface in effect; installer scope accepted for specification (creator #204); ccsrvlib contract, inputs, file and entry ownership, overrides and first units proposed, pending Bob; not implemented
 ---
 
@@ -131,15 +131,16 @@ it, the server turns HTTP off and keeps serving on its socket. Repair is re-runn
 pick a new port, and this library rewrites the HTTP entries; all else stays as it was.
 
 **Labels.** launchd `com.codedaptive.<name>` (in `~/Library/LaunchAgents`); systemd user unit `<name>.service`
-(in `$XDG_CONFIG_HOME/systemd/user` when that is set and absolute, else `~/.config/systemd/user`). These are the
+(in `<config root>/systemd/user`; on Linux the tool passes as the config root `$XDG_CONFIG_HOME` when that is set
+and absolute, else `~/.config`, so the library reads no variable itself, §3.2). These are the
 names Ting uses today (`com.codedaptive.ccting` at `crates/cli-host/src/install/service/service_label.rs:4` and
 `ccting.service` at `systemd_unit_name.rs:5` in creator's Ting snapshot `ting-7917904d25`).
 
 **Register.** Before install, the tool asks ccsrvlib to stop any running server and passes the result as the server
 state (§3.2). With `still-running`, only the service file is blocked: it is not written or registered, and install
 reports it with the setting `write-service-while-running`. A service started beside a server that holds the lock
-would restart in a loop. Client entries, skills and hooks are still installed, because none of them starts the
-server. With `stopped`, the service file is recorded (§3.10), written and started.
+would restart in a loop. Client entries, skills and hooks are still installed. A client entry can start the server
+through its relay, but that relay finds the running server and uses it, so it cannot cause the loop. With `stopped`, the service file is recorded (§3.10), written and started.
 
 **Uninstall order.** (a) Remove the client entries, so no relay starts the server again. (b) Unregister the
 service. (c) The tool stops its running server through ccsrvlib. (d) Only on the user's purge does the tool delete
