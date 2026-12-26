@@ -1,5 +1,5 @@
 ---
-version: v0.13
+version: v0.14
 status: build and test interface in effect; installer scope accepted for specification (creator #204); ccsrvlib contract, inputs, file and entry ownership, overrides proposed, pending Bob; first units §4.1 and §4.2 authorized for coding in crates/ccutillib (creator #645); nothing else implemented
 ---
 
@@ -344,6 +344,10 @@ Validation takes a descriptor and the overrides (§3.11). It returns either the 
 problem found. Each problem names its field, its rule id and the setting that would accept it. Validation never
 stops at the first problem and never changes anything. A rule whose setting is on is not checked.
 
+**Problem order.** A field broken under a rule gives exactly one problem for that rule, however many times it
+breaks it. One field broken under two rules gives two problems. Problems come in the order of the rule table
+below. Within one rule they follow the contract's field order, and list items within a field follow their index.
+
 | Rule id | A descriptor is rejected when | Setting |
 |---|---|---|
 | `invalid-name` | the name is empty or holds characters outside lower-case letters, digits and `-` | `accept-invalid-name` |
@@ -369,7 +373,7 @@ A descriptor with no port is accepted; whether it is wired over stdio is §3.9's
 - A problem's field label uses the contract's names, with list items given by their 0-based index, separated by
   spaces: for example `binary`, `skills 2`, `hooks 0 event`, `service environment 1 value`.
 
-**Tests.** Seventeen unit tests, with an empty overrides value. Each rejection test uses a descriptor broken in that
+**Tests.** Eighteen unit tests, with an empty overrides value. Each rejection test uses a descriptor broken in that
 one way only:
 1. a name with an upper-case letter, and an empty name, are rejected;
 2. an empty binary, and a relative binary path, are rejected;
@@ -390,7 +394,10 @@ one way only:
 15. a hook path with a `..` component separated by `\` (`a\..\b`) is rejected, and a name merely holding dots
     (`a..b`) is accepted;
 16. a drive-relative skill path (`C:x`), and a drive-relative hook path (`C:`), are rejected as `escaping-path`;
-17. an empty skill path, and an empty hook command path, are rejected as `empty-path`.
+17. an empty skill path, and an empty hook command path, are rejected as `empty-path`;
+18. a descriptor with a newline in its name and an upper-case letter in its name gives exactly two problems:
+    `invalid-name` first, then `control-characters`. Two hooks with empty events give `hooks 0 event` before
+    `hooks 1 event`.
 The twenty-two override tests (§3.11) come on top of these.
 
 ### 4.2 Platform selection (§3.7)
