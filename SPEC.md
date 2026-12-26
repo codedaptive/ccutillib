@@ -1,5 +1,5 @@
 ---
-version: v0.12
+version: v0.13
 status: build and test interface in effect; installer scope accepted for specification (creator #204); ccsrvlib contract, inputs, file and entry ownership, overrides proposed, pending Bob; first units §4.1 and §4.2 authorized for coding in crates/ccutillib (creator #645); nothing else implemented
 ---
 
@@ -65,10 +65,6 @@ the Cargo build output is still present. `make clean` with no build output exits
 `crates/ccutillib` (package `ccutillib`, `publish = false` until a release is approved) is the product library. It
 holds descriptor validation (§4.1), platform selection (§4.2) and the overrides value they share (§3.11). All three
 are pure, so there is no interface crate yet. One is added when the first unit with side effects needs traits.
-
-`crates/bootstrap-smoke` is test-only, with `publish = false`. Its one function, `greet(name)`, returns
-`hello, <name>`, so the test targets have a real test to count. It is removed in the same change that lands
-`ccutillib`'s first tests, so the suite is never empty.
 
 ## 3. Installer
 
@@ -290,7 +286,7 @@ would allow the action: `<what> <path or item>: <reason> (override: <setting>)`.
 | Unowned entry in a shared config: same key and not recorded, or recorded and changed by the user (§3.10) | leave byte-for-byte and report | `change-unowned-entries` | one run, the entries named in the call | replaces, widens or removes the named entries and records them |
 | Server still running (§3.5) | write no service file; the rest of install goes ahead | `write-service-while-running` | one run | writes and registers the service with the server still running |
 | Permissions wider than declared (§3.4) | never wider than the tool declares | `allow-wider-permissions` | one run, the tools named in the call | writes the named tools at the tier given in the call |
-| Descriptor rule (§4.1) | reject the descriptor | `accept-<rule>`, one per rejection rule, ten in all (§4.1) | one run | that one rule is not checked; every other rule still is |
+| Descriptor rule (§4.1) | reject the descriptor | `accept-<rule>`, one per rejection rule, eleven in all (§4.1) | one run | that one rule is not checked; every other rule still is |
 
 **Control characters.** A value in the descriptor is checked by §4.1, so it passes only with
 `accept-control-characters`, and `allow-control-characters` does not cover it. A value from anywhere else passes
@@ -312,9 +308,9 @@ is nothing to allow. A hook event a client does not have (§3.4) is something th
 No test overrides "never overwrite a real client configuration": every test runs in temporary roots (§3.8).
 
 **Tests (planned).** Each setting gets two tests. With the setting off, the action is refused and the output names
-the setting. With it on, the action takes place. That is 38 tests:
+the setting. With it on, the action takes place. That is 40 tests:
 - `allow-unsupported-platform`: 2 unit tests of §4.2;
-- the ten `accept-<rule>` settings: 20 unit tests of §4.1;
+- the eleven `accept-<rule>` settings: 22 unit tests of §4.1;
 - the other eight settings: 16 fixture tests in temporary roots (§3.8).
 The backup and widening cases in §3.8 are planned on top of these.
 
@@ -356,7 +352,8 @@ stops at the first problem and never changes anything. A rule whose setting is o
 | `empty-relay` | the relay command is empty | `accept-empty-relay` |
 | `port-zero` | the port is 0 | `accept-port-zero` |
 | `control-characters` | any path or value holds a control character | `accept-control-characters` |
-| `escaping-path` | a skill or hook path is absolute or climbs out with `..` | `accept-escaping-path` |
+| `escaping-path` | a skill or hook path is absolute, drive-relative (§4.1, paths) or climbs out with `..` | `accept-escaping-path` |
+| `empty-path` | a skill path or a hook command path is empty | `accept-empty-path` |
 | `empty-hook-event` | a hook has an empty event name | `accept-empty-hook-event` |
 | `empty-service-command` | a service is present with an empty command | `accept-empty-service-command` |
 | `invalid-tool-name` | a tool name is empty or appears twice | `accept-invalid-tool-name` |
@@ -366,11 +363,13 @@ A descriptor with no port is accepted; whether it is wired over stdio is §3.9's
 **Paths and field labels.** Paths are checked as text, the same way on every platform.
 - A path is absolute when it starts with `/` or `\`, with a drive letter and a separator (`C:\` or `C:/`), or is a
   UNC path (`\\server\share`).
+- A path is drive-relative when it is a drive letter and a colon not followed by a separator (`C:x`, `C:`). It
+  escapes the source root, so it is rejected as escaping.
 - A path escapes when any of its components is `..`, with components separated by `/` or `\`.
 - A problem's field label uses the contract's names, with list items given by their 0-based index, separated by
   spaces: for example `binary`, `skills 2`, `hooks 0 event`, `service environment 1 value`.
 
-**Tests.** Fifteen unit tests, with an empty overrides value. Each rejection test uses a descriptor broken in that
+**Tests.** Seventeen unit tests, with an empty overrides value. Each rejection test uses a descriptor broken in that
 one way only:
 1. a name with an upper-case letter, and an empty name, are rejected;
 2. an empty binary, and a relative binary path, are rejected;
@@ -389,8 +388,10 @@ one way only:
 14. each absolute form (`/x`, `\x`, `C:\x`, `C:/x`, `\\server\share`) is rejected as a skill path, and each is
     accepted as the binary;
 15. a hook path with a `..` component separated by `\` (`a\..\b`) is rejected, and a name merely holding dots
-    (`a..b`) is accepted.
-The twenty override tests (§3.11) come on top of these.
+    (`a..b`) is accepted;
+16. a drive-relative skill path (`C:x`), and a drive-relative hook path (`C:`), are rejected as `escaping-path`;
+17. an empty skill path, and an empty hook command path, are rejected as `empty-path`.
+The twenty-two override tests (§3.11) come on top of these.
 
 ### 4.2 Platform selection (§3.7)
 
