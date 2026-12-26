@@ -1,5 +1,5 @@
 ---
-version: v0.11
+version: v0.12
 status: build and test interface in effect; installer scope accepted for specification (creator #204); ccsrvlib contract, inputs, file and entry ownership, overrides proposed, pending Bob; first units §4.1 and §4.2 authorized for coding in crates/ccutillib (creator #645); nothing else implemented
 ---
 
@@ -363,7 +363,14 @@ stops at the first problem and never changes anything. A rule whose setting is o
 
 A descriptor with no port is accepted; whether it is wired over stdio is §3.9's open question.
 
-**Tests.** Thirteen unit tests, with an empty overrides value. Each rejection test uses a descriptor broken in that
+**Paths and field labels.** Paths are checked as text, the same way on every platform.
+- A path is absolute when it starts with `/` or `\`, with a drive letter and a separator (`C:\` or `C:/`), or is a
+  UNC path (`\\server\share`).
+- A path escapes when any of its components is `..`, with components separated by `/` or `\`.
+- A problem's field label uses the contract's names, with list items given by their 0-based index, separated by
+  spaces: for example `binary`, `skills 2`, `hooks 0 event`, `service environment 1 value`.
+
+**Tests.** Fifteen unit tests, with an empty overrides value. Each rejection test uses a descriptor broken in that
 one way only:
 1. a name with an upper-case letter, and an empty name, are rejected;
 2. an empty binary, and a relative binary path, are rejected;
@@ -377,7 +384,12 @@ one way only:
 10. an empty tool name, and a tool name given twice, are rejected;
 11. a full valid descriptor (with a hook and its matcher), and one with no port, are accepted;
 12. a descriptor broken in several ways reports every problem;
-13. every problem carries its field, its rule id and its setting as in the table.
+13. every problem carries its field, its rule id and its setting as in the table, and a problem in a list item is
+    labelled with its 0-based index (`hooks 0 event`);
+14. each absolute form (`/x`, `\x`, `C:\x`, `C:/x`, `\\server\share`) is rejected as a skill path, and each is
+    accepted as the binary;
+15. a hook path with a `..` component separated by `\` (`a\..\b`) is rejected, and a name merely holding dots
+    (`a..b`) is accepted.
 The twenty override tests (§3.11) come on top of these.
 
 ### 4.2 Platform selection (§3.7)
