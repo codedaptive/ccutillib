@@ -1,6 +1,7 @@
 use crate::descriptor_texts::descriptor_texts;
 use crate::has_parent_component::has_parent_component;
 use crate::is_absolute_path::is_absolute_path;
+use crate::is_drive_relative_path::is_drive_relative_path;
 use crate::{Descriptor, Overrides, Problem, Setting};
 
 type BrokenFields = fn(&Descriptor) -> Vec<String>;
@@ -9,7 +10,7 @@ pub fn validate_descriptor(
     descriptor: &Descriptor,
     overrides: Overrides,
 ) -> Result<&Descriptor, Vec<Problem>> {
-    let rules: [(&'static str, Setting, BrokenFields); 10] = [
+    let rules: [(&'static str, Setting, BrokenFields); 11] = [
         ("invalid-name", Setting::AcceptInvalidName, invalid_name),
         ("invalid-binary", Setting::AcceptInvalidBinary, invalid_binary),
         ("invalid-source-root", Setting::AcceptInvalidSourceRoot, invalid_source_root),
@@ -17,6 +18,7 @@ pub fn validate_descriptor(
         ("port-zero", Setting::AcceptPortZero, port_zero),
         ("control-characters", Setting::AcceptControlCharacters, control_characters),
         ("escaping-path", Setting::AcceptEscapingPath, escaping_path),
+        ("empty-path", Setting::AcceptEmptyPath, empty_path),
         ("empty-hook-event", Setting::AcceptEmptyHookEvent, empty_hook_event),
         ("empty-service-command", Setting::AcceptEmptyServiceCommand, empty_service_command),
         ("invalid-tool-name", Setting::AcceptInvalidToolName, invalid_tool_name),
@@ -72,7 +74,9 @@ fn control_characters(descriptor: &Descriptor) -> Vec<String> {
 }
 
 fn escaping_path(descriptor: &Descriptor) -> Vec<String> {
-    let escapes = |path: &str| is_absolute_path(path) || has_parent_component(path);
+    let escapes = |path: &str| {
+        is_absolute_path(path) || is_drive_relative_path(path) || has_parent_component(path)
+    };
     let skills = descriptor.skills.iter().enumerate();
     let hooks = descriptor.hooks.iter().enumerate();
     skills
@@ -81,6 +85,20 @@ fn escaping_path(descriptor: &Descriptor) -> Vec<String> {
         .chain(
             hooks
                 .filter(|(_, hook)| escapes(&hook.command))
+                .map(|(index, _)| format!("hooks {index} command")),
+        )
+        .collect()
+}
+
+fn empty_path(descriptor: &Descriptor) -> Vec<String> {
+    let skills = descriptor.skills.iter().enumerate();
+    let hooks = descriptor.hooks.iter().enumerate();
+    skills
+        .filter(|(_, skill)| skill.is_empty())
+        .map(|(index, _)| format!("skills {index}"))
+        .chain(
+            hooks
+                .filter(|(_, hook)| hook.command.is_empty())
                 .map(|(index, _)| format!("hooks {index} command")),
         )
         .collect()
