@@ -1,13 +1,14 @@
 ---
-version: v0.10
-status: build and test interface in effect; installer scope accepted for specification (creator #204); ccsrvlib contract, inputs, file and entry ownership, overrides and first units proposed, pending Bob; not implemented
+version: v0.11
+status: build and test interface in effect; installer scope accepted for specification (creator #204); ccsrvlib contract, inputs, file and entry ownership, overrides proposed, pending Bob; first units §4.1 and §4.2 authorized for coding in crates/ccutillib (creator #645); nothing else implemented
 ---
 
 # ccutillib specification
 
 This file holds the repository's build and test interface (§1–2), the installer library's specification (§3) and its
 proposed first units (§4).
-The installer is specified, not implemented: no installer code and no release until review allows it.
+Only the pure first units of §4 are authorized for coding. The rest of the installer is specified, not implemented,
+and there is no release until review allows it.
 
 ## 1. Build and test interface
 
@@ -61,9 +62,13 @@ the Cargo build output is still present. `make clean` with no build output exits
 
 ## 2. Crates
 
+`crates/ccutillib` (package `ccutillib`, `publish = false` until a release is approved) is the product library. It
+holds descriptor validation (§4.1), platform selection (§4.2) and the overrides value they share (§3.11). All three
+are pure, so there is no interface crate yet. One is added when the first unit with side effects needs traits.
+
 `crates/bootstrap-smoke` is test-only, with `publish = false`. Its one function, `greet(name)`, returns
-`hello, <name>`, so the test targets have a real test to count. It holds no installer logic, and it is removed when
-the approved charter names the product crates.
+`hello, <name>`, so the test targets have a real test to count. It is removed in the same change that lands
+`ccutillib`'s first tests, so the suite is never empty.
 
 ## 3. Installer
 
@@ -317,9 +322,10 @@ The backup and widening cases in §3.8 are planned on top of these.
 zero tests (§1.3, "an empty suite is never a pass"). That rule is process, so it goes to Ccutillib-Orc for
 prioritization by creator.
 
-## 4. Proposed first units (pending review)
+## 4. First units (authorized for coding, creator #645)
 
-Proposals only. Neither is approved for implementation, and no code exists. Each is pure: it takes plain values,
+§4.1 and §4.2 are authorized for coding in `crates/ccutillib` (§2). Nothing else in §3 is authorized: no client
+writes and no service registration. Each is pure: it takes plain values,
 touches no file, process, network or clock, and is proven by unit tests alone, so it needs no fixtures. The fixtures
 of §3.8 begin with the first unit that touches a client root.
 
