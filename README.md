@@ -1,10 +1,10 @@
 # ccutillib
 
-Code Chi installation utilities. The installer is not yet implemented. Descriptor validation and platform selection are authorized for coding in the planned product library `crates/ccutillib`; client writes and service registration are not authorized. The descriptor validation specification checks paths as text consistently across platforms and uses zero-based indexes in problem field labels. See [SPEC.md](SPEC.md) for the rules, scope and open questions.
+Code Chi installation utilities. The non-published product library `crates/ccutillib` implements pure descriptor validation and platform selection with shared overrides. Client writes and service registration are not implemented. Descriptor paths are checked as text consistently across platforms, and problem field labels use zero-based indexes. The current implementation does not yet reject empty or drive-relative skill and hook paths required by the specification. See [SPEC.md](SPEC.md) for the rules, scope and open questions.
 
 ## Test targets
 
-The Cargo workspace includes the non-published `bootstrap-smoke` crate. `make test GROUP=unit|integration|all` runs the selected workspace tests offline. `make test-one DIR=crates/<crate> GROUP=unit|integration|all` selects a crate by directory name; use `DIR=.`, `DIR=crates`, or `DIR=crates/` to select the whole workspace. The default tier is `unit`; `GROUP` takes precedence, and a tier supplied in `CLASS` is used only when `GROUP` is empty. Both targets fail if the test command fails or no tests pass. `make check` (also available as `make clippy`) runs offline workspace Clippy on all targets with warnings treated as errors.
+The Cargo workspace includes the non-published `ccutillib` library crate. `make test GROUP=unit|integration|all` runs the selected workspace tests offline. `make test-one DIR=crates/<crate> GROUP=unit|integration|all` selects a crate by directory name; use `DIR=.`, `DIR=crates`, or `DIR=crates/` to select the whole workspace. The default tier is `unit`; `GROUP` takes precedence, and a tier supplied in `CLASS` is used only when `GROUP` is empty. Both targets fail if the test command fails or no tests pass. `make check` (also available as `make clippy`) runs offline workspace Clippy on all targets with warnings treated as errors.
 
 ## Cleanup targets
 

@@ -1,5 +1,5 @@
 # Library crates
 
-This directory belongs to the library lane. The installer scope is accepted for specification, but the installer is not yet implemented.
+This directory belongs to the library lane.
 
-- `bootstrap-smoke`: a non-published smoke-test crate with one pure function, `greet`, that proves the workspace builds and runs its tests through Make. `greet(name)` returns `hello, ` followed by the supplied name, including when the name is empty. Not product code; it is removed when the approved charter names the product crates.
+- `ccutillib`: the non-published product library, with pure descriptor validation, platform selection and their shared overrides. Client writes and service registration remain unimplemented. The current validator does not yet reject empty or drive-relative skill and hook paths required by [the specification](../SPEC.md).

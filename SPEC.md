@@ -6,9 +6,8 @@ status: build and test interface in effect; installer scope accepted for specifi
 # ccutillib specification
 
 This file holds the repository's build and test interface (§1–2), the installer library's specification (§3) and its
-proposed first units (§4).
-Only the pure first units of §4 are authorized for coding. The rest of the installer is specified, not implemented,
-and there is no release until review allows it.
+first units (§4). The pure first units are implemented, except for the validation gaps noted in §4.1. The rest of the
+installer is specified, not implemented, and there is no release until review allows it.
 
 ## 1. Build and test interface
 
@@ -71,7 +70,7 @@ are pure, so there is no interface crate yet. One is added when the first unit w
 ### 3.1 Purpose
 
 One Rust library that every Code Chi tool's `install` and `uninstall` calls, so every tool wires every client the same
-way and a client fix made once reaches every tool. It has no crate name, release or remote yet.
+way and a client fix made once reaches every tool. Its product crate is `ccutillib` (§2); there is no approved release yet.
 
 ### 3.2 Inputs
 
@@ -314,14 +313,14 @@ the setting. With it on, the action takes place. That is 40 tests:
 - the other eight settings: 16 fixture tests in temporary roots (§3.8).
 The backup and widening cases in §3.8 are planned on top of these.
 
-**Existing hardcoded blockers.** The library has no code yet, so it has none. In the build, `make test` fails on
+**Existing hardcoded blockers.** In the build, `make test` fails on
 zero tests (§1.3, "an empty suite is never a pass"). That rule is process, so it goes to Ccutillib-Orc for
 prioritization by creator.
 
-## 4. First units (authorized for coding, creator #645)
+## 4. First units
 
-§4.1 and §4.2 are authorized for coding in `crates/ccutillib` (§2). Nothing else in §3 is authorized: no client
-writes and no service registration. Each is pure: it takes plain values,
+§4.1 and §4.2 are implemented in `crates/ccutillib` (§2), except for the validation gaps noted below. Nothing else
+in §3 is authorized: no client writes and no service registration. Each is pure: it takes plain values,
 touches no file, process, network or clock, and is proven by unit tests alone, so it needs no fixtures. The fixtures
 of §3.8 begin with the first unit that touches a client root.
 
@@ -363,6 +362,10 @@ below. Within one rule they follow the contract's field order, and list items wi
 | `invalid-tool-name` | a tool name is empty or appears twice | `accept-invalid-tool-name` |
 
 A descriptor with no port is accepted; whether it is wired over stdio is §3.9's open question.
+
+**Implementation status.** The landed validator implements the v0.12 rules; it does not yet reject drive-relative
+or empty skill and hook paths as required above. The fix-forward is requested in Orc #699. It emits problems in
+rule-table order, then field order, with at most one problem per field and rule.
 
 **Paths and field labels.** Paths are checked as text, the same way on every platform.
 - A path is absolute when it starts with `/` or `\`, with a drive letter and a separator (`C:\` or `C:/`), or is a
