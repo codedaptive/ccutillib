@@ -1,6 +1,6 @@
 # ccutillib
 
-Code Chi installation utilities. The installer is not yet implemented. Descriptor validation and platform selection are authorized for coding in the planned product library `crates/ccutillib`; client writes and service registration are not authorized. See [SPEC.md](SPEC.md) for the scope and open questions.
+Code Chi installation utilities. The installer is not yet implemented. Descriptor validation and platform selection are authorized for coding in the planned product library `crates/ccutillib`; client writes and service registration are not authorized. The descriptor validation specification checks paths as text consistently across platforms and uses zero-based indexes in problem field labels. See [SPEC.md](SPEC.md) for the rules, scope and open questions.
 
 ## Test targets
 
