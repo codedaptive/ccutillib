@@ -1,6 +1,6 @@
 # ccutillib
 
-Code Chi installation utilities. The installer scope is accepted for specification; the installer is not yet implemented. See [SPEC.md](SPEC.md) for the scope and open questions.
+Code Chi installation utilities. The installer is not yet implemented. Descriptor validation and platform selection are authorized for coding in the planned product library `crates/ccutillib`; client writes and service registration are not authorized. See [SPEC.md](SPEC.md) for the scope and open questions.
 
 ## Test targets
 
