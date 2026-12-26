@@ -6,8 +6,8 @@ status: build and test interface in effect; installer scope accepted for specifi
 # ccutillib specification
 
 This file holds the repository's build and test interface (§1–2), the installer library's specification (§3) and its
-first units (§4). The pure first units are implemented, except for the validation gaps noted in §4.1. The rest of the
-installer is specified, not implemented, and there is no release until review allows it.
+first units (§4). The pure first units are implemented. The rest of the installer is specified, not implemented,
+and there is no release until review allows it.
 
 ## 1. Build and test interface
 
@@ -319,8 +319,8 @@ prioritization by creator.
 
 ## 4. First units
 
-§4.1 and §4.2 are implemented in `crates/ccutillib` (§2), except for the validation gaps noted below. Nothing else
-in §3 is authorized: no client writes and no service registration. Each is pure: it takes plain values,
+§4.1 and §4.2 are implemented in `crates/ccutillib` (§2). Nothing else in §3 is authorized: no client writes
+and no service registration. Each is pure: it takes plain values,
 touches no file, process, network or clock, and is proven by unit tests alone, so it needs no fixtures. The fixtures
 of §3.8 begin with the first unit that touches a client root.
 
@@ -362,10 +362,6 @@ below. Within one rule they follow the contract's field order, and list items wi
 | `invalid-tool-name` | a tool name is empty or appears twice | `accept-invalid-tool-name` |
 
 A descriptor with no port is accepted; whether it is wired over stdio is §3.9's open question.
-
-**Implementation status.** The landed validator implements the v0.12 rules; it does not yet reject drive-relative
-or empty skill and hook paths as required above. The fix-forward is requested in Orc #699. It emits problems in
-rule-table order, then field order, with at most one problem per field and rule.
 
 **Paths and field labels.** Paths are checked as text, the same way on every platform.
 - A path is absolute when it starts with `/` or `\`, with a drive letter and a separator (`C:\` or `C:/`), or is a

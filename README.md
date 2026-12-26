@@ -1,6 +1,6 @@
 # ccutillib
 
-Code Chi installation utilities. The non-published product library `crates/ccutillib` implements pure descriptor validation and platform selection with shared overrides. Client writes and service registration are not implemented. Descriptor paths are checked as text consistently across platforms, and problem field labels use zero-based indexes. Validation reports one problem per field and rule, ordered by rule, field and list index. The current implementation does not yet reject empty or drive-relative skill and hook paths required by the specification. See [SPEC.md](SPEC.md) for the rules, scope and open questions.
+Code Chi installation utilities. The non-published product library `crates/ccutillib` implements pure descriptor validation and platform selection with shared overrides. Client writes and service registration are not implemented. Descriptor paths are checked as text consistently across platforms, and problem field labels use zero-based indexes. Validation reports one problem per field and rule, ordered by rule, field and list index. Empty skill and hook paths are rejected under `empty-path`, while drive-relative paths are rejected under `escaping-path`; each rule has its own override. See [SPEC.md](SPEC.md) for the rules, scope and open questions.
 
 ## Test targets
 
