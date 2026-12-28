@@ -1,3 +1,5 @@
+<img src="docs/assets/ccutillib-hero.png" alt="Code Chi ccutillib. Check the installation plan." width="100%">
+
 <div align="center">
 
 # Code Chi installation utilities (ccutillib)
