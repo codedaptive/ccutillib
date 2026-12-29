@@ -476,4 +476,7 @@ Use local Make targets (§1) with Jin off. Check stem validation without disk ac
 fixtures, show that missing reads create nothing, typed values round-trip, malformed input is reported unchanged,
 and a failed replacement preserves the prior bytes. Move a file with comments and verify exact bytes and source
 removal. On collision verify both originals survive. Distinguish failure to remove the source after publication
-from failure to publish. Keep the default build independent of the feature. Never use live client files.
+from failure to publish. In the replacement fixture, close the original reader before writing on Windows; on other
+platforms, keep it open across replacement and check that it still reads the original bytes. In both cases, read
+back the complete replacement through `ConfigFile`. Keep the default build independent of the feature. Never use
+live client files.
