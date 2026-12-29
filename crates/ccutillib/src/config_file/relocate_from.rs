@@ -1,5 +1,5 @@
 use super::{local_filesystem::LocalFilesystem, ConfigFile, Error};
-use ccutillib_interfaces::ConfigFilesystem;
+use ccutillib_interfaces::{ConfigFilesystem, InstallOutcome};
 use std::io::ErrorKind;
 use std::path::Path;
 
@@ -20,11 +20,8 @@ pub(super) fn relocate(
         Ok(None) => return Err(Error::Io(ErrorKind::NotFound.into())),
         Err(error) => return Err(Error::Io(error)),
     };
-    files
-        .install(destination, &bytes, false)
-        .map_err(|error| match error.kind() {
-            ErrorKind::AlreadyExists => Error::Conflict,
-            _ => Error::Io(error),
-        })?;
-    files.remove(old).map_err(Error::SourceRetained)
+    match files.install(destination, &bytes, false).map_err(Error::Io)? {
+        InstallOutcome::Installed => files.remove(old).map_err(Error::SourceRetained),
+        InstallOutcome::Occupied => Err(Error::Conflict),
+    }
 }

@@ -187,6 +187,23 @@ fn relocate_moves_exact_bytes_and_removes_source() {
     assert!(!source.exists());
 }
 
+#[test]
+fn relocate_blocking_parent_returns_io_and_preserves_files() {
+    let dir = fixture();
+    let source = dir.path().join("previous.toml");
+    let parent = dir.path().join(".code-chi");
+    let source_bytes = b"# source\r\ntitle = 'original'\r\n";
+    let parent_bytes = b"blocking parent contents\n";
+    fs::write(&source, source_bytes).unwrap();
+    fs::write(&parent, parent_bytes).unwrap();
+    let config = ConfigFile::new(dir.path(), "findings").unwrap();
+
+    let result = config.relocate_from(&source);
+    assert_eq!(fs::read(&source).unwrap(), source_bytes);
+    assert_eq!(fs::read(&parent).unwrap(), parent_bytes);
+    assert!(matches!(result, Err(Error::Io(_))), "got {result:?}");
+}
+
 macro_rules! relocate_collision_case {
     ($name:ident, $source_bytes:expr, $destination_bytes:expr) => {
         #[test]

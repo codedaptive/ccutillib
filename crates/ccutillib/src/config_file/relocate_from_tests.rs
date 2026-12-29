@@ -1,5 +1,5 @@
 use super::{relocate_from::relocate, Error};
-use ccutillib_interfaces::ConfigFilesystem;
+use ccutillib_interfaces::{ConfigFilesystem, InstallOutcome};
 use std::cell::{Cell, RefCell};
 use std::io::{self, ErrorKind};
 use std::path::Path;
@@ -16,6 +16,7 @@ struct Files {
     read_error: Option<ErrorKind>,
     entry_error: Option<ErrorKind>,
     install_error: Option<ErrorKind>,
+    racing_entry: Option<&'static [u8]>,
     remove_error: Cell<Option<ErrorKind>>,
 }
 
@@ -40,20 +41,21 @@ impl ConfigFilesystem for Files {
         Ok(self.source.get().map(Vec::from))
     }
 
-    fn install(&self, path: &Path, bytes: &[u8], replace: bool) -> io::Result<()> {
+    fn install(&self, path: &Path, bytes: &[u8], replace: bool) -> io::Result<InstallOutcome> {
         assert_eq!(path, Path::new(NEW));
         assert!(!replace);
-        if self.destination.borrow().is_some() {
-            return Err(ErrorKind::AlreadyExists.into());
-        }
         if let Some(kind) = self.install_error {
-            if kind == ErrorKind::AlreadyExists {
-                self.destination.replace(Some(OTHER.to_vec()));
-            }
             return Err(kind.into());
         }
-        self.destination.replace(Some(bytes.to_vec()));
-        Ok(())
+        let mut destination = self.destination.borrow_mut();
+        if let Some(entry) = self.racing_entry {
+            destination.get_or_insert_with(|| entry.to_vec());
+        }
+        if destination.is_some() {
+            return Ok(InstallOutcome::Occupied);
+        }
+        *destination = Some(bytes.to_vec());
+        Ok(InstallOutcome::Installed)
     }
 
     fn remove(&self, path: &Path) -> io::Result<()> {
@@ -127,25 +129,36 @@ fn readable_source_reports_collision_even_when_destination_lookup_is_denied() {
 
 #[test]
 fn failed_publication_preserves_source_and_any_racing_entry() {
-    for (kind, expected) in [
-        (ErrorKind::AlreadyExists, Some(OTHER)),
-        (ErrorKind::WriteZero, None),
-    ] {
+    for (install_error, racing_entry) in [(None, Some(OTHER)), (Some(ErrorKind::WriteZero), None)] {
         let files = Files {
             source: Cell::new(Some(ORIGINAL)),
-            install_error: Some(kind),
+            install_error,
+            racing_entry,
             ..Files::default()
         };
-        match relocate(&files, Path::new(OLD), Path::new(NEW)) {
-            Err(Error::Conflict) => assert_eq!(kind, ErrorKind::AlreadyExists),
-            Err(Error::Io(error)) if kind == ErrorKind::WriteZero => {
-                assert_eq!(error.kind(), ErrorKind::WriteZero);
-            }
-            other => panic!("unexpected result for {kind:?}: {other:?}"),
+        match (install_error, relocate(&files, Path::new(OLD), Path::new(NEW))) {
+            (None, Err(Error::Conflict)) => (),
+            (Some(kind), Err(Error::Io(error))) => assert_eq!(error.kind(), kind),
+            other => panic!("unexpected publication result: {other:?}"),
         }
         assert_eq!(files.source.get(), Some(ORIGINAL));
-        assert_eq!(files.destination.borrow().as_deref(), expected);
+        assert_eq!(files.destination.borrow().as_deref(), racing_entry);
     }
+}
+
+#[test]
+fn already_exists_during_preparation_is_io_and_preserves_source() {
+    let files = Files {
+        source: Cell::new(Some(ORIGINAL)),
+        install_error: Some(ErrorKind::AlreadyExists),
+        ..Files::default()
+    };
+    assert!(matches!(
+        relocate(&files, Path::new(OLD), Path::new(NEW)),
+        Err(Error::Io(error)) if error.kind() == ErrorKind::AlreadyExists
+    ));
+    assert_eq!(files.source.get(), Some(ORIGINAL));
+    assert!(files.destination.borrow().is_none());
 }
 
 #[test]
