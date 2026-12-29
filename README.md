@@ -71,6 +71,15 @@ fn main() {
 
 With `Overrides::default().with(Setting::AllowUnsupportedPlatform)`, an exception returns `SupportedByOverride` with the original rule and reason. That distinction lets a caller report the exception. It does not establish binary compatibility.
 
+## Optional repository configuration
+
+On a revision containing the `config-file` feature, enable it to use `ccutillib::config_file::ConfigFile` for a
+product's typed TOML file at `<dir>/.code-chi/<product>.toml`. The revision pinned above predates this feature.
+The caller supplies the directory, product name and Serde settings type; missing reads return `None` without
+creating a file. Writes replace the file, and explicit relocation preserves its bytes without overwriting an
+occupied destination. Defaults, validation and the choice to relocate remain the caller's responsibility. See
+[§5 of the specification](SPEC.md#5-optional-repository-configuration-files) for the interface and errors.
+
 ## Where the checks end
 
 - [Descriptor validation](crates/ccutillib/src/validate_descriptor.rs) covers names, absolute binary and source paths, the relay, port, control characters, skill and hook paths, hook events, service commands and tool names.

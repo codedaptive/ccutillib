@@ -5,9 +5,9 @@ status: "Build and test interface in effect; installer scope accepted for specif
 
 # ccutillib specification
 
-This file holds the repository's build and test interface (§1–2), the installer library's specification (§3) and its
-first units (§4). The pure first units are implemented. The rest of the installer is specified, not implemented,
-and there is no release until review allows it.
+This file holds the repository's build and test interface (§1–2), the installer library's specification (§3), its
+first units (§4), and optional repository configuration files (§5). The pure first units and §5 are implemented.
+The rest of the installer is specified, not implemented, and there is no release until review allows it.
 
 ## 1. Build and test interface
 
@@ -425,7 +425,7 @@ tests (§3.11) come on top of these.
 
 ## 5. Optional repository configuration files
 
-**ADR-001 — One file per product (accepted 2026-12-29, creator #796 and #797).** Share the file operations,
+**ADR-001 — One file per product (built in wzrtpkywrttsrxtqzrvkmsyvquokkusu; creator #796 and #797).** Share the file operations,
 not a settings schema. Each tool can read its own file without knowing about any other tool. The caller chooses
 the directory and product, supplies the type, defaults and validation, and decides whether to move an old file.
 Relocation transfers bytes rather than decoding and encoding TOML, so it preserves comments and formatting.
@@ -448,7 +448,11 @@ With `config-file` enabled, `ccutillib::config_file` exposes `ConfigFile` and `E
 
 `product` is one nonempty filename stem, not a path or a filename with a `.toml` suffix. Reject empty input,
 `.` and `..`, separators (`/` or `\`), drive prefixes, NUL and a supplied `.toml` suffix as `InvalidStem` on
-every platform. For example, `ConfigFile::new(dir, "findings")` selects `<dir>/.code-chi/findings.toml`.
+every platform. The implementation also rejects stems ending in a dot or whitespace, characters below U+0020,
+`< > : " / \ | ? *`, a `.toml` suffix regardless of ASCII case, and Windows device names (including those with
+extensions). The device names are `CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, and `COM` or `LPT` followed
+by 0–9 or ¹, ², ³, matched without ASCII case and after trimming spaces from the base before the first dot.
+For example, `ConfigFile::new(dir, "findings")` selects `<dir>/.code-chi/findings.toml`.
 
 ### 5.2 File and error behavior
 
