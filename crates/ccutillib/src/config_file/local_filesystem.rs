@@ -1,4 +1,4 @@
-use ccutillib_interfaces::ConfigFilesystem;
+use ccutillib_interfaces::{ConfigFilesystem, InstallOutcome};
 use std::fs;
 use std::io::{self, ErrorKind, Write};
 use std::path::Path;
@@ -57,7 +57,7 @@ impl ConfigFilesystem for LocalFilesystem {
         }
     }
 
-    fn install(&self, path: &Path, bytes: &[u8], replace: bool) -> io::Result<()> {
+    fn install(&self, path: &Path, bytes: &[u8], replace: bool) -> io::Result<InstallOutcome> {
         let parent = path.parent().ok_or(ErrorKind::InvalidInput)?;
         fs::create_dir_all(parent)?;
         let mut staged = NamedTempFile::new_in(parent)?;
@@ -65,18 +65,20 @@ impl ConfigFilesystem for LocalFilesystem {
         staged.as_file().sync_all()?;
         if replace {
             staged.persist(path)?;
-            return Ok(());
+            return Ok(InstallOutcome::Installed);
         }
         let Err(failure) = staged.persist_noclobber(path) else {
-            return Ok(());
+            return Ok(InstallOutcome::Installed);
         };
         let kind = failure.error.kind();
-        if matches!(kind, ErrorKind::IsADirectory | ErrorKind::DirectoryNotEmpty)
-            || (cfg!(windows)
-                && kind == ErrorKind::PermissionDenied
-                && matches!(self.entry_exists(path), Ok(true)))
+        if matches!(
+            kind,
+            ErrorKind::AlreadyExists | ErrorKind::IsADirectory | ErrorKind::DirectoryNotEmpty
+        ) || (cfg!(windows)
+            && kind == ErrorKind::PermissionDenied
+            && matches!(self.entry_exists(path), Ok(true)))
         {
-            return Err(ErrorKind::AlreadyExists.into());
+            return Ok(InstallOutcome::Occupied);
         }
         Err(failure.error)
     }
