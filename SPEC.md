@@ -1,6 +1,6 @@
 ---
-version: v0.14
-status: build and test interface in effect; installer scope accepted for specification (creator #204); ccsrvlib contract, inputs, file and entry ownership, overrides proposed, pending Bob; first units §4.1 and §4.2 authorized for coding in crates/ccutillib (creator #645); nothing else implemented
+version: v0.15
+status: "Build and test interface in effect; installer scope accepted for specification (creator #204); ccsrvlib contract, inputs, file and entry ownership, overrides proposed, pending Bob; first units §4.1 and §4.2 implemented (creator #645); optional repository configuration files §5 authorized for implementation (creator #796, #797)."
 ---
 
 # ccutillib specification
@@ -63,7 +63,12 @@ the Cargo build output is still present. `make clean` with no build output exits
 
 `crates/ccutillib` (package `ccutillib`, `publish = false` until a release is approved) is the product library. It
 holds descriptor validation (§4.1), platform selection (§4.2) and the overrides value they share (§3.11). All three
-are pure, so there is no interface crate yet. One is added when the first unit with side effects needs traits.
+are pure and do not depend on repository configuration.
+
+The `config-file` Cargo feature, off by default, adds `ccutillib::config_file` (§5). Only this feature needs
+`serde` 1, `toml` and `tempfile` 3. The caller can derive Serde traits on its own settings type. Path construction
+and TOML conversion are pure. File operations sit behind a trait in a small interface crate; the filesystem
+implementation owns directory creation, safe replacement and relocation. The installer does not use this module.
 
 ## 3. Installer
 
@@ -417,3 +422,51 @@ A caller given unsupported writes nothing.
 supported; Intel macOS returns `retired-platform`; Linux arm64 returns `unsupported-platform`; Windows arm64 returns
 `unsupported-platform`. Each arm64 test changes to supported when its platform joins the list. The two override
 tests (§3.11) come on top of these.
+
+## 5. Optional repository configuration files
+
+**ADR-001 — One file per product (accepted 2026-12-29, creator #796 and #797).** Share the file operations,
+not a settings schema. Each tool can read its own file without knowing about any other tool. The caller chooses
+the directory and product, supplies the type, defaults and validation, and decides whether to move an old file.
+Relocation transfers bytes rather than decoding and encoding TOML, so it preserves comments and formatting.
+This is independent of client configuration edits (§3.6). There is no registry, directory scan, VCS lookup,
+parent search, inheritance, override, merge or automatic migration.
+
+### 5.1 Interface
+
+With `config-file` enabled, `ccutillib::config_file` exposes `ConfigFile` and `Error`. `Path` is `std::path::Path`;
+`DeserializeOwned` and `Serialize` are `serde::de::DeserializeOwned` and `serde::Serialize`.
+
+| `ConfigFile` operation | Result on success |
+|---|---|
+| `new(dir: &Path, product: &str) -> Result<Self, Error>` | Bind exactly `<dir>/.code-chi/<product>.toml` without accessing disk. |
+| `path(&self) -> &Path` | Borrow that path. |
+| `exists(&self) -> Result<bool, Error>` | `true` for a file, `false` only if missing. |
+| `read<T: DeserializeOwned>(&self) -> Result<Option<T>, Error>` | `Some(value)` decoded from TOML, `None` only if missing. |
+| `write<T: Serialize>(&self, value: &T) -> Result<(), Error>` | Create or replace the entire file with the encoded value. |
+| `relocate_from(&self, old: &Path) -> Result<(), Error>` | Move the caller's explicit source file unchanged to the unoccupied destination. |
+
+`product` is one nonempty filename stem, not a path or a filename with a `.toml` suffix. Reject empty input,
+`.` and `..`, separators (`/` or `\`), drive prefixes, NUL and a supplied `.toml` suffix as `InvalidStem` on
+every platform. For example, `ConfigFile::new(dir, "findings")` selects `<dir>/.code-chi/findings.toml`.
+
+### 5.2 File and error behavior
+
+- Neither `exists` nor `read` writes anything, even when `.code-chi` is absent. A directory at the file path,
+  denied access or another filesystem error is not absence. `Io` preserves the underlying I/O error kind.
+  Invalid TOML or a mismatch with `T` gives `Decode`, not a default value.
+- Only `write` and `relocate_from` may create `.code-chi`, and only when needed. Encode before writing;
+  serialization failure gives `Encode`. Stage the complete file in the destination directory and replace the
+  target atomically. A failed write leaves any existing file intact.
+- Relocation never overwrites an entry, even if the bytes match or the entry appears during the move. Use a
+  no-replace operation to publish the complete file. An occupied destination gives `Conflict`. A missing source
+  gives `Io` with kind `NotFound`. Do not remove the source before the destination is complete. If removing the
+  source then fails, return `SourceRetained` with both copies intact. Every failure preserves the source.
+
+### 5.3 Acceptance examples
+
+Use local Make targets (§1) with Jin off. Check stem validation without disk access. In disposable project-local
+fixtures, show that missing reads create nothing, typed values round-trip, malformed input is reported unchanged,
+and a failed replacement preserves the prior bytes. Move a file with comments and verify exact bytes and source
+removal. On collision verify both originals survive. Distinguish failure to remove the source after publication
+from failure to publish. Keep the default build independent of the feature. Never use live client files.
