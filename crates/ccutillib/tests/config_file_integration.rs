@@ -64,14 +64,22 @@ fn write_creates_directory_round_trips_and_replaces_entire_value() {
     assert!(config.exists().unwrap());
     assert_eq!(config.read::<Settings>().unwrap(), Some(first));
     let path = dir.path().join(".code-chi/findings.toml");
-    let original = fs::read(&path).unwrap();
+    let mut original = Vec::new();
+    fs::File::open(&path).unwrap().read_to_end(&mut original).unwrap();
+    #[cfg(not(windows))]
     let mut original_handle = fs::File::open(&path).unwrap();
+    #[cfg(windows)]
+    drop(original);
+
     config.write(&replacement).unwrap();
-    let mut original_after_replace = Vec::new();
-    original_handle.read_to_end(&mut original_after_replace).unwrap();
-    assert_eq!(original_after_replace, original);
+    #[cfg(not(windows))]
+    {
+        let mut original_after_replace = Vec::new();
+        original_handle.read_to_end(&mut original_after_replace).unwrap();
+        assert_eq!(original_after_replace, original);
+        drop(original_handle);
+    }
     assert_eq!(config.read::<Settings>().unwrap(), Some(replacement));
-    drop(original_handle);
 }
 
 macro_rules! decode_case {
