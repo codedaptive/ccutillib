@@ -13,6 +13,8 @@ const OTHER: &[u8] = b"limit = 9\n";
 struct Files {
     source: Cell<Option<&'static [u8]>>,
     destination: RefCell<Option<Vec<u8>>>,
+    read_error: Option<ErrorKind>,
+    entry_error: Option<ErrorKind>,
     install_error: Option<ErrorKind>,
     remove_error: Cell<Option<ErrorKind>>,
 }
@@ -24,18 +26,26 @@ impl ConfigFilesystem for Files {
 
     fn entry_exists(&self, path: &Path) -> io::Result<bool> {
         assert_eq!(path, Path::new(NEW));
+        if let Some(kind) = self.entry_error {
+            return Err(kind.into());
+        }
         Ok(self.destination.borrow().is_some())
     }
 
     fn read(&self, path: &Path) -> io::Result<Option<Vec<u8>>> {
         assert_eq!(path, Path::new(OLD));
-        assert!(self.destination.borrow().is_none());
+        if let Some(kind) = self.read_error {
+            return Err(kind.into());
+        }
         Ok(self.source.get().map(Vec::from))
     }
 
     fn install(&self, path: &Path, bytes: &[u8], replace: bool) -> io::Result<()> {
         assert_eq!(path, Path::new(NEW));
         assert!(!replace);
+        if self.destination.borrow().is_some() {
+            return Err(ErrorKind::AlreadyExists.into());
+        }
         if let Some(kind) = self.install_error {
             if kind == ErrorKind::AlreadyExists {
                 self.destination.replace(Some(OTHER.to_vec()));
@@ -76,6 +86,43 @@ fn missing_source_is_not_found_and_publishes_nothing() {
         Err(Error::Io(error)) if error.kind() == ErrorKind::NotFound
     ));
     assert!(files.destination.borrow().is_none());
+}
+
+#[test]
+fn unreadable_source_preserves_io_error_unless_destination_is_occupied() {
+    let files = Files {
+        source: Cell::new(Some(ORIGINAL)),
+        read_error: Some(ErrorKind::PermissionDenied),
+        ..Files::default()
+    };
+    assert!(matches!(
+        relocate(&files, Path::new(OLD), Path::new(NEW)),
+        Err(Error::Io(error)) if error.kind() == ErrorKind::PermissionDenied
+    ));
+    assert!(files.destination.borrow().is_none());
+    files.destination.replace(Some(OTHER.to_vec()));
+    assert!(matches!(
+        relocate(&files, Path::new(OLD), Path::new(NEW)),
+        Err(Error::Conflict)
+    ));
+    assert_eq!(files.source.get(), Some(ORIGINAL));
+    assert_eq!(files.destination.borrow().as_deref(), Some(OTHER));
+}
+
+#[test]
+fn readable_source_reports_collision_even_when_destination_lookup_is_denied() {
+    let files = Files {
+        source: Cell::new(Some(ORIGINAL)),
+        destination: RefCell::new(Some(OTHER.to_vec())),
+        entry_error: Some(ErrorKind::PermissionDenied),
+        ..Files::default()
+    };
+    assert!(matches!(
+        relocate(&files, Path::new(OLD), Path::new(NEW)),
+        Err(Error::Conflict)
+    ));
+    assert_eq!(files.source.get(), Some(ORIGINAL));
+    assert_eq!(files.destination.borrow().as_deref(), Some(OTHER));
 }
 
 #[test]

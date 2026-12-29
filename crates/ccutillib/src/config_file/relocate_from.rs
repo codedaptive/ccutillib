@@ -14,13 +14,12 @@ pub(super) fn relocate(
     old: &Path,
     destination: &Path,
 ) -> Result<(), Error> {
-    if files.entry_exists(destination).map_err(Error::Io)? {
-        return Err(Error::Conflict);
-    }
-    let bytes = files
-        .read(old)
-        .map_err(Error::Io)?
-        .ok_or_else(|| Error::Io(ErrorKind::NotFound.into()))?;
+    let bytes = match files.read(old) {
+        Ok(Some(bytes)) => bytes,
+        _ if files.entry_exists(destination).map_err(Error::Io)? => return Err(Error::Conflict),
+        Ok(None) => return Err(Error::Io(ErrorKind::NotFound.into())),
+        Err(error) => return Err(Error::Io(error)),
+    };
     files
         .install(destination, &bytes, false)
         .map_err(|error| match error.kind() {
