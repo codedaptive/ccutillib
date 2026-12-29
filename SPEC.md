@@ -434,6 +434,9 @@ parent search, inheritance, override, merge or automatic migration.
 
 ### 5.1 Interface
 
+The implementation was built in squash `rlkqtxqmnuqtpqpqslmmtypunoquoupr` (request `wo-lib-004`); the
+ADR-001 attribution to `wzrtpkywrttsrxtqzrvkmsyvquokkusu` is incorrect.
+
 With `config-file` enabled, `ccutillib::config_file` exposes `ConfigFile` and `Error`. `Path` is `std::path::Path`;
 `DeserializeOwned` and `Serialize` are `serde::de::DeserializeOwned` and `serde::Serialize`.
 
