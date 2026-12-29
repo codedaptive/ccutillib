@@ -1,4 +1,6 @@
 mod arch;
+#[cfg(feature = "config-file")]
+pub mod config_file;
 mod descriptor;
 mod descriptor_texts;
 mod has_parent_component;
