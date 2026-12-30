@@ -6,8 +6,8 @@ status: "Build and test interface in effect; installer scope accepted for specif
 # ccutillib specification
 
 This file holds the repository's build and test interface (§1–2), the installer library's specification (§3), its
-first units (§4), and optional repository configuration files (§5). The pure first units and the Rust configuration
-API (§5.1–3) are implemented. Section 5.4 specifies the optional subprocess for non-Rust callers.
+first units (§4), and optional repository configuration files (§5). The pure first units, the Rust configuration
+API (§5.1–3), and the optional subprocess for non-Rust callers (§5.4) are implemented.
 The rest of the installer is specified, not implemented, and there is no release until review allows it.
 
 ## 1. Build and test interface
