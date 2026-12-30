@@ -1,12 +1,13 @@
 ---
-version: v0.15
+version: v0.16
 status: "Build and test interface in effect; installer scope accepted for specification (creator #204); ccsrvlib contract, inputs, file and entry ownership, overrides proposed, pending Bob; first units §4.1 and §4.2 implemented (creator #645); optional repository configuration files §5 authorized for implementation (creator #796, #797)."
 ---
 
 # ccutillib specification
 
 This file holds the repository's build and test interface (§1–2), the installer library's specification (§3), its
-first units (§4), and optional repository configuration files (§5). The pure first units and §5 are implemented.
+first units (§4), and optional repository configuration files (§5). The pure first units and the Rust configuration
+API (§5.1–3) are implemented. Section 5.4 specifies the optional subprocess for non-Rust callers.
 The rest of the installer is specified, not implemented, and there is no release until review allows it.
 
 ## 1. Build and test interface
@@ -451,11 +452,13 @@ With `config-file` enabled, `ccutillib::config_file` exposes `ConfigFile` and `E
 
 `product` is one nonempty filename stem, not a path or a filename with a `.toml` suffix. Reject empty input,
 `.` and `..`, separators (`/` or `\`), drive prefixes, NUL and a supplied `.toml` suffix as `InvalidStem` on
-every platform. The implementation also rejects stems ending in a dot or whitespace, characters below U+0020,
-`< > : " / \ | ? *`, a `.toml` suffix regardless of ASCII case, and Windows device names (including those with
-extensions). The device names are `CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, and `COM` or `LPT` followed
-by 0–9 or ¹, ², ³, matched without ASCII case and after trimming spaces from the base before the first dot.
-For example, `ConfigFile::new(dir, "findings")` selects `<dir>/.code-chi/findings.toml`.
+every platform. The implementation also rejects stems ending in a dot or Unicode whitespace, characters below
+U+0020, `< > : " / \ | ? *`, a `.toml` suffix regardless of ASCII case, and Windows device names (including those
+with extensions). The device names are `CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, and `COM` or `LPT` followed
+by a single digit 0–9 or ¹, ², ³. For this comparison only, take the part before the first dot (or the whole stem
+if there is no dot), trim only trailing ASCII spaces and compare without regard to ASCII case.
+`my.tool`, `two words`, `設定` and `com10` are valid stems. For example, `ConfigFile::new(dir, "findings")`
+selects `<dir>/.code-chi/findings.toml`.
 
 ### 5.2 File and error behavior
 
@@ -466,9 +469,11 @@ For example, `ConfigFile::new(dir, "findings")` selects `<dir>/.code-chi/finding
   serialization failure gives `Encode`. Stage the complete file in the destination directory and replace the
   target atomically. A failed write leaves any existing file intact.
 - Relocation never overwrites an entry, even if the bytes match or the entry appears during the move. Use a
-  no-replace operation to publish the complete file. An occupied destination gives `Conflict`. A missing source
-  gives `Io` with kind `NotFound`. Do not remove the source before the destination is complete. If removing the
-  source then fails, return `SourceRetained` with both copies intact. Every failure preserves the source.
+  no-replace operation to publish the complete file. An occupied destination gives `Conflict` even if the source
+  is missing or unreadable; with an unoccupied destination a missing source gives `Io` with kind `NotFound` and
+  other source read failures retain their I/O kind. Do not remove the source before the destination is complete.
+  If removing the source then fails, return `SourceRetained` with both copies intact. Every failure preserves
+  the source.
 
 ### 5.3 Acceptance examples
 
@@ -480,3 +485,42 @@ from failure to publish. In the replacement fixture, close the original reader b
 platforms, keep it open across replacement and check that it still reads the original bytes. In both cases, read
 back the complete replacement through `ConfigFile`. Keep the default build independent of the feature. Never use
 live client files.
+
+### 5.4 `cc-config` subprocess
+
+**ADR-002 — Share the Rust file operations with Python (accepted, creator #952 and #959).** Both Python callers
+can invoke one local binary instead of implementing file handling twice. TOML on the streams preserves TOML
+value types without a JSON translation. The `ccutillib` binary target `cc-config` requires `config-file` and adds
+no dependencies or distribution mechanism. It calls `ConfigFile` for all paths and file operations. The caller
+still owns the settings schema, defaults, validation and decision to relocate.
+
+Pass the verb and each argument separately as UTF-8, in exactly the order shown. `DIR` and `OLD` are literal
+paths supplied by the caller. `PRODUCT` is the stem from §5.1. Only `write` reads stdin.
+
+| Invocation | Behavior on success |
+|---|---|
+| `cc-config path DIR PRODUCT` | Emit the path in UTF-8 followed by one LF. Do not access disk. |
+| `cc-config read DIR PRODUCT` | Read a `toml::Table` and emit it as one UTF-8 TOML document. |
+| `cc-config write DIR PRODUCT` | Read stdin through EOF and parse one UTF-8 TOML document as a `toml::Table` before writing the whole file. |
+| `cc-config relocate DIR PRODUCT OLD` | Move `OLD` to the configured path without parsing the bytes or overwriting an entry (§5.2). |
+
+`read` and `write` preserve values, not comments or formatting. Empty TOML is a valid empty table. A successful
+read can therefore produce zero bytes. Use the exit status, not the length of stdout, to detect a missing file.
+
+| Exit | Meaning |
+|---|---|
+| `0` | Success. Stderr is empty. Only `path` and `read` produce stdout. |
+| `1` | Other I/O or internal failure. |
+| `2` | Unknown verb, wrong argument count, invalid UTF-8 argument or `InvalidStem`. |
+| `3` | `read` returned `None` or `relocate_from` returned `Io` with kind `NotFound`. |
+| `4` | `Conflict` (§5.2), including an occupied destination with a missing source. |
+| `5` | `SourceRetained`: the complete destination and the source both exist. |
+| `6` | Invalid UTF-8 in the document or a TOML decode or encode error, including a malformed file on `read`. |
+
+On failure emit no result on stdout. Write a short diagnostic to stderr without configuration contents. Callers
+branch on the exit status, not diagnostic text, and discard any partial output if a stream fails.
+
+**Acceptance examples.** Invoke the binary on disposable fixtures (§5.3). Distinguish a missing file, an empty
+file and malformed TOML by exits `3`, `0` and `6` respectively. Check that invalid input leaves the prior file
+intact, successful writes and moves are silent, a typed value survives a write and read, and a relocation
+collision preserves both files.
