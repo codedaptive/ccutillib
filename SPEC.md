@@ -1,5 +1,5 @@
 ---
-version: v0.16
+version: v0.17
 status: "Build and test interface in effect; installer scope accepted for specification (creator #204); ccsrvlib contract, inputs, file and entry ownership, overrides proposed, pending Bob; first units §4.1 and §4.2 implemented (creator #645); optional repository configuration files §5 authorized for implementation (creator #796, #797)."
 ---
 
@@ -8,6 +8,7 @@ status: "Build and test interface in effect; installer scope accepted for specif
 This file holds the repository's build and test interface (§1–2), the installer library's specification (§3), its
 first units (§4), and optional repository configuration files (§5). The pure first units, the Rust configuration
 API (§5.1–3), and the optional subprocess for non-Rust callers (§5.4) are implemented.
+The native Python interface (§5.5) is approved for a private pilot on the 1.1 line.
 The rest of the installer is specified, not implemented, and there is no release until review allows it.
 
 ## 1. Build and test interface
@@ -524,3 +525,56 @@ branch on the exit status, not diagnostic text, and discard any partial output i
 file and malformed TOML by exits `3`, `0` and `6` respectively. Check that invalid input leaves the prior file
 intact, successful writes and moves are silent, a typed value survives a write and read, and a relocation
 collision preserves both files.
+
+### 5.5 Native Python configuration pilot
+
+**ADR-003 — Call Rust directly for reads and explicit relocation (accepted, creator #980, #999 and #1104).**
+Both Python callers need these two operations without starting a process for each call. A separate private
+Rust `cdylib`, `ccutillib-python`, uses PyO3 and the public `ConfigFile` interface with `config-file` enabled.
+This keeps the Python toolchain out of the Rust library and `cc-config`. The subprocess retains all four
+verbs (§5.4) for agents, diagnostics and scripts. The binding neither invokes it nor retries a failed move:
+the destination may already contain the complete file.
+
+**Interface.** The wheel distribution and import name are both `ccutillib`. The pilot version is `0.1.0`;
+`ccutillib.__version__` matches the installed distribution metadata. There are exactly two public functions.
+All arguments are UTF-8 encodable Python `str` values. `dir` and `old` are literal paths; `product` is the
+stem from §5.1. The caller owns the settings schema, defaults, validation and decision to relocate.
+
+- `read(dir, product) -> str | None` reads a `toml::Table` through Rust and returns TOML text as in §5.4.
+  Only a missing file returns `None`. An empty document returns a string, which may be empty. Check
+  `result is None`, not truthiness. Reading creates nothing.
+- `relocate(dir, product, old) -> None` calls `relocate_from` with the explicit source `old`. It moves the
+  bytes unchanged without parsing or overwriting (§5.2) and returns `None` on success.
+
+There is no native `path` or `write` function. Branch on exception type, not diagnostic text. Diagnostics
+must not include configuration contents.
+
+| Failure | Python exception |
+|---|---|
+| Invalid product stem | `ValueError` |
+| `read`: invalid UTF-8, malformed TOML or TOML conversion failure | `ccutillib.TomlError` (subclass of `ValueError`) |
+| Occupied destination, even if `old` is missing or unreadable | `FileExistsError` |
+| Missing `old` with an unoccupied destination | `FileNotFoundError` |
+| `SourceRetained`: destination complete, source removal failed, both copies remain | `ccutillib.SourceRetainedError` (subclass of `OSError`) |
+| Other I/O failure | `OSError` or its corresponding subclass, preserving the underlying error kind |
+
+**Installed-wheel proof.** Target CPython 3.11 and later. Prefer `abi3-py311` when supported by the pinned
+toolchain; otherwise build wheels for the exact interpreters. Stage pinned PyO3 and maturin dependencies
+locally. Use Make with Jin off to build offline with maturin and install the local wheel offline into a fresh
+project-local virtual environment for each interpreter. Run Python in isolated mode outside the source tree.
+Verify that the imported module comes from that environment and that its version matches the wheel.
+
+Use separate disposable fixtures (§5.3) to compare the native and §5.4 results:
+
+- Write a TOML fixture with a comment and a `false` setting under `[windows]`. Relocate it explicitly,
+  compare the destination bytes with the original and check that the source is gone. Read the destination
+  and parse the returned TOML. The setting must be present and false, not absent.
+- Distinguish missing, empty and malformed documents: respectively `None`, a string representing an empty
+  table and `ccutillib.TomlError` (CLI exits `3`, `0` and `6`).
+- Attempt relocation onto an occupied destination. Expect `FileExistsError` (CLI exit `4`) and verify that
+  both originals are unchanged.
+
+Record separate macOS arm64 results for CPython 3.11.17 on Mini first and 3.15.2 on Zeta second. A wheel
+tag is not evidence of execution. Report any unverified target, the source commit, wheel path and SHA-256,
+actual Python, ABI and platform tags, tool versions and reproducible Make steps. The pilot does not authorize
+a global install, a live migration or an external release.
