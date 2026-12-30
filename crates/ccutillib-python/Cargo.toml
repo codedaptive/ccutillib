@@ -1,0 +1,15 @@
+[package]
+name = "ccutillib-python"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+name = "ccutillib"
+crate-type = ["cdylib"]
+
+[dependencies]
+ccutillib = { path = "../ccutillib", features = ["config-file"] }
+pyo3 = { version = "=0.30.1", features = ["extension-module", "abi3-py311"] }
+toml = "1.2"
