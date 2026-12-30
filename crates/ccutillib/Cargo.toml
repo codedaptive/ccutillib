@@ -9,10 +9,6 @@ publish = false
 name = "cc-config"
 required-features = ["config-file"]
 
-[[test]]
-name = "config_adapter"
-required-features = ["config-file"]
-
 [features]
 config-file = ["dep:ccutillib-interfaces", "dep:serde", "dep:tempfile", "dep:toml"]
 

@@ -1,3 +1,5 @@
+#![cfg(feature = "config-file")]
+
 use std::ffi::OsString;
 use std::fs;
 use std::io::Write;
