@@ -1,9 +1,10 @@
 [package]
 name = "ccutillib"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 license = "MIT"
-publish = false
+description = "Descriptor validation, platform selection, and optional repository configuration for Code Chi tools"
+exclude = ["src/bin/cc-config.rs", "tests/config_adapter.rs"]
 
 [[bin]]
 name = "cc-config"
@@ -13,7 +14,7 @@ required-features = ["config-file"]
 config-file = ["dep:ccutillib-interfaces", "dep:serde", "dep:tempfile", "dep:toml"]
 
 [dependencies]
-ccutillib-interfaces = { path = "../ccutillib-interfaces", optional = true }
+ccutillib-interfaces = { version = "1.0.0", path = "../ccutillib-interfaces", optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 tempfile = { version = "3", optional = true }
 toml = { version = "1.2", optional = true }
