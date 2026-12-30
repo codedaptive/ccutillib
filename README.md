@@ -139,8 +139,35 @@ Nothing migrates automatically. The configuration interface does no scanning for
 overrides. Whether to relocate, along with defaults and validation, is up to you. See
 [§5 of the specification](SPEC.md#5-optional-repository-configuration-files) for the full interface and errors.
 
-This is a Rust API. Non-Rust callers can use it only through a Rust boundary they already have. They can also read
-and write compatible TOML at the same path, but that does not share this implementation or its guarantees.
+### Non-Rust callers: `cc-config`
+
+Non-Rust callers can invoke the optional `cc-config` subprocess, which uses the same Rust file operations. The
+Rust dependency pin above predates this binary. For a checkout containing it, use the landed revision
+`de39617041ba3a7b44ba19e852e2d97c0fbd672d`. From the checkout root, choose an absolute disposable directory for
+`CARGO_TARGET_DIR` and run:
+
+```sh
+CARGO_TARGET_DIR=/absolute/path/to/disposable-target make test-one DIR=crates/ccutillib GROUP=integration "kind_args=--test config_adapter" CARGO_TEST_ARGS="--features config-file"
+```
+
+The executable is under that target directory at `debug/cc-config`. Pass each argument separately:
+
+```text
+cc-config path DIR PRODUCT
+cc-config read DIR PRODUCT
+cc-config write DIR PRODUCT
+cc-config relocate DIR PRODUCT OLD
+```
+
+Only `write` reads stdin: provide one UTF-8 TOML document through EOF. `read` emits UTF-8 TOML, preserving values
+rather than formatting or comments; `path` emits the path and a newline. Successful writes and relocations are
+silent. Relocation is explicit, preserves the source bytes and never overwrites an occupied destination.
+
+Branch on the exit status, not stdout length or diagnostic text: a missing file on `read` returns `3`, an empty
+TOML file is a valid empty table and returns `0`, and malformed TOML returns `6`. Other statuses distinguish
+invalid arguments (`2`), conflict (`4`), a copied destination with source retained (`5`), and other I/O or
+internal failure (`1`). Discard partial output after a failure. See [§5.4](SPEC.md#54-cc-config-subprocess) for
+the complete protocol.
 
 ## Where the checks end
 
