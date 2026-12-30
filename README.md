@@ -73,12 +73,74 @@ With `Overrides::default().with(Setting::AllowUnsupportedPlatform)`, an exceptio
 
 ## Optional repository configuration
 
-On a revision containing the `config-file` feature, enable it to use `ccutillib::config_file::ConfigFile` for a
-product's typed TOML file at `<dir>/.code-chi/<product>.toml`. The revision pinned above predates this feature.
-The caller supplies the directory, product name and Serde settings type; missing reads return `None` without
-creating a file. Writes replace the file, and explicit relocation preserves its bytes without overwriting an
-occupied destination. Defaults, validation and the choice to relocate remain the caller's responsibility. See
-[§5 of the specification](SPEC.md#5-optional-repository-configuration-files) for the interface and errors.
+The `config-file` feature is off by default. It stores one product's typed TOML settings at
+`<dir>/.code-chi/<product>.toml`. The revision in the quickstart above predates it.
+
+Under your existing `[dependencies]` table, replace your `ccutillib` entry with **one** of these two. Don't add a
+second `ccutillib` key.
+
+From Git:
+
+```toml
+ccutillib = { git = "https://github.com/codedaptive/ccutillib.git", rev = "27cd1a8a10fc2b04bf6e3a919710786956d88652", features = ["config-file"] }
+```
+
+Or from a local checkout. Check it out at that same revision and keep its `crates` directory intact, because
+`ccutillib` depends on a sibling crate. The `path` is relative to your `Cargo.toml`. For example:
+
+```toml
+ccutillib = { path = "../ccutillib/crates/ccutillib", features = ["config-file"] }
+```
+
+Either choice also needs `serde` with `derive` enabled, under the same table. If you already have a `serde` entry,
+add `derive` to its features instead of adding a second key. Otherwise add:
+
+```toml
+serde = { version = "1", features = ["derive"] }
+```
+
+You supply the directory, the product name (a file stem without `.toml`) and the settings type:
+
+```rust
+use ccutillib::config_file::{ConfigFile, Error};
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+
+#[derive(Serialize, Deserialize)]
+struct Settings {
+    verbose: bool,
+}
+
+fn save(dir: &Path, settings: &Settings) -> Result<(), Error> {
+    ConfigFile::new(dir, "example-tool")?.write(settings)
+}
+
+fn load(dir: &Path) -> Result<Option<Settings>, Error> {
+    ConfigFile::new(dir, "example-tool")?.read()
+}
+```
+
+`load` returns `Ok(None)` for a missing file and creates nothing. Invalid TOML, a type mismatch and filesystem
+failures are errors, not absence. `save` replaces the whole file.
+
+If you already have a settings file at a known path, you can separately relocate it **before any write** to the
+new location, provided that destination is unoccupied:
+
+```rust
+fn adopt(dir: &Path, old: &Path) -> Result<(), Error> {
+    ConfigFile::new(dir, "example-tool")?.relocate_from(old)
+}
+```
+
+Relocation moves the file's bytes unchanged and never overwrites: an occupied destination returns
+`Error::Conflict`. `Error::SourceRetained` means the copy succeeded but the old file could not be removed.
+
+Nothing migrates automatically. The configuration interface does no scanning for settings files and applies no
+overrides. Whether to relocate, along with defaults and validation, is up to you. See
+[§5 of the specification](SPEC.md#5-optional-repository-configuration-files) for the full interface and errors.
+
+This is a Rust API. Non-Rust callers can use it only through a Rust boundary they already have. They can also read
+and write compatible TOML at the same path, but that does not share this implementation or its guarantees.
 
 ## Where the checks end
 
