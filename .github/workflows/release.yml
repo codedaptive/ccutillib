@@ -1,0 +1,89 @@
+name: Stable Rust libraries
+'on':
+  push:
+    tags: ['v1.0.0']
+permissions:
+  contents: read
+concurrency: stable-rust-release
+jobs:
+  publish:
+    if: github.repository == 'codedaptive/ccutillib' && github.ref == 'refs/tags/v1.0.0' && !github.event.deleted
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify reviewed stable source
+        env:
+          REVIEWED_STABLE_SHA: ${{ vars.REVIEWED_STABLE_SHA }}
+        run: |
+          [[ "$REVIEWED_STABLE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$REVIEWED_STABLE_SHA"
+          test "$(git rev-parse origin/main)" = "$REVIEWED_STABLE_SHA"
+          test "$(git show -s --format=%P HEAD)" = 5f55c471c2bdadab83e33f435390baa747562c28
+          test -z "$(git status --porcelain)"
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8
+      - name: Build and inspect both release archives
+        run: |
+          cargo package --locked -p ccutillib-interfaces -p ccutillib --features ccutillib/config-file
+          python3 -I - <<'PY'
+          import os, tarfile, tomllib
+          version = os.environ['GITHUB_REF_NAME'][1:]
+          for name in ('ccutillib-interfaces', 'ccutillib'):
+              root = f'{name}-{version}'
+              with tarfile.open(f'target/package/{root}.crate') as archive:
+                  package = tomllib.load(archive.extractfile(f'{root}/Cargo.toml'))
+                  assert package['package']['name'] == name and package['package']['version'] == version
+                  assert package['package']['license'] == 'MIT'
+                  assert not package.get('bin') and not any('/src/bin/' in p or p.endswith(('/src/main.rs', '/tests/config_adapter.rs')) for p in archive.getnames())
+                  if name == 'ccutillib':
+                      features = package['features']
+                      assert not features.get('default') and 'dep:ccutillib-interfaces' in features['config-file']
+                      dep = package['dependencies']['ccutillib-interfaces']
+                      assert dep['optional'] and dep['version'] == version and 'path' not in dep and 'git' not in dep
+          PY
+      - name: Check exact registry versions against local archives
+        id: registry
+        run: |
+          python3 -I - <<'PY'
+          import hashlib, json, os, pathlib, urllib.error, urllib.request
+          version = os.environ['GITHUB_REF_NAME'][1:]
+          for name in ('ccutillib-interfaces', 'ccutillib'):
+              try:
+                  with urllib.request.urlopen(f'https://index.crates.io/cc/ut/{name}', timeout=30) as response:
+                      entry = next((row for row in map(json.loads, response) if row['vers'] == version), None)
+              except urllib.error.HTTPError as error:
+                  if error.code != 404:
+                      raise
+                  entry = None
+              if entry:
+                  digest = hashlib.sha256(pathlib.Path(f'target/package/{name}-{version}.crate').read_bytes()).hexdigest()
+                  if entry['yanked'] or entry['cksum'] != digest:
+                      raise SystemExit(f'{name} {version} unavailable or different')
+              with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+                  print(f'{name}={"existing" if entry else "publish"}', file=output)
+          PY
+      - name: Publish stable interfaces
+        if: steps.registry.outputs.ccutillib-interfaces == 'publish'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_MASTER_TOKEN }}
+        run: cargo publish --registry crates-io --locked --no-verify -p ccutillib-interfaces
+      - name: Verify indexed interfaces checksum before publishing the library
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          digest=$(sha256sum "target/package/ccutillib-interfaces-$version.crate" | cut -d ' ' -f1)
+          for attempt in {1..30}; do
+            if curl -fsS --max-time 10 https://index.crates.io/cc/ut/ccutillib-interfaces | jq -es --arg v "$version" --arg sha "$digest" 'any(.[]; .vers == $v and .cksum == $sha and .yanked == false)'; then
+              break
+            fi
+            if [[ $attempt == 30 ]]; then exit 1; fi
+            sleep 5
+          done
+      - name: Publish stable library
+        if: steps.registry.outputs.ccutillib == 'publish'
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_MASTER_TOKEN }}
+        run: cargo publish --registry crates-io --locked --no-verify -p ccutillib --features config-file
