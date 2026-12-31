@@ -6,9 +6,10 @@
 
 **Check an installation plan before touching the machine.**
 
+[![crates.io](https://img.shields.io/crates/v/ccutillib)](https://crates.io/crates/ccutillib)
 [![Rust edition](https://img.shields.io/badge/Rust-2021-934b32)](crates/ccutillib/Cargo.toml)
 [![License](https://img.shields.io/badge/license-MIT-success)](LICENSE.md)
-[Specification](SPEC.md) · [Rust API](crates/ccutillib/src/lib.rs) · [Tests](crates/ccutillib/tests)
+[Specification](SPEC.md) · [Rust API](https://docs.rs/ccutillib) · [Source](crates/ccutillib/src/lib.rs) · [Tests](crates/ccutillib/tests)
 
 </div>
 
@@ -18,11 +19,10 @@ An installer running on Linux may need to validate a Windows configuration. A pa
 
 ## Try it in a Rust project
 
-Add the library to your `Cargo.toml`. This revision pins the API used below. The crate is available from Git and isn't published on crates.io.
+Add [ccutillib from crates.io](https://crates.io/crates/ccutillib):
 
-```toml
-[dependencies]
-ccutillib = { git = "https://github.com/codedaptive/ccutillib", rev = "946a2711212ebcba5c7d80c4f93d3ee4ac4c4727" }
+```sh
+cargo add ccutillib
 ```
 
 This example catches two independent problems in one pass. You can show both to the operator before asking them to retry.
@@ -73,30 +73,16 @@ With `Overrides::default().with(Setting::AllowUnsupportedPlatform)`, an exceptio
 
 ## Optional repository configuration
 
-The `config-file` feature is off by default. It stores one product's typed TOML settings at
-`<dir>/.code-chi/<product>.toml`. The revision in the quickstart above predates it.
+The `config-file` feature is off by default. It stores one product's typed TOML settings at `<dir>/.code-chi/<product>.toml`. Enable it with:
 
-Under your existing `[dependencies]` table, replace your `ccutillib` entry with **one** of these two. Don't add a
-second `ccutillib` key.
-
-From Git:
-
-```toml
-ccutillib = { git = "https://github.com/codedaptive/ccutillib.git", rev = "27cd1a8a10fc2b04bf6e3a919710786956d88652", features = ["config-file"] }
+```sh
+cargo add ccutillib --features config-file
 ```
 
-Or from a local checkout. Check it out at that same revision and keep its `crates` directory intact, because
-`ccutillib` depends on a sibling crate. The `path` is relative to your `Cargo.toml`. For example:
+The example below derives serialization for its own settings type, so it also needs:
 
-```toml
-ccutillib = { path = "../ccutillib/crates/ccutillib", features = ["config-file"] }
-```
-
-Either choice also needs `serde` with `derive` enabled, under the same table. If you already have a `serde` entry,
-add `derive` to its features instead of adding a second key. Otherwise add:
-
-```toml
-serde = { version = "1", features = ["derive"] }
+```sh
+cargo add serde --features derive
 ```
 
 You supply the directory, the product name (a file stem without `.toml`) and the settings type:
@@ -120,11 +106,15 @@ fn load(dir: &Path) -> Result<Option<Settings>, Error> {
 }
 ```
 
-`load` returns `Ok(None)` for a missing file and creates nothing. Invalid TOML, a type mismatch and filesystem
-failures are errors, not absence. `save` replaces the whole file.
+For example, `<dir>/.code-chi/example-tool.toml` can contain:
 
-If you already have a settings file at a known path, you can separately relocate it **before any write** to the
-new location, provided that destination is unoccupied:
+```toml
+verbose = true
+```
+
+`load` returns `Ok(None)` for a missing file and creates nothing. Invalid TOML, a type mismatch and filesystem failures are errors, not absence. `save` replaces the whole file.
+
+If you already have a settings file at a known path, you can separately relocate it **before any write** to the new location, provided that destination is unoccupied:
 
 ```rust
 fn adopt(dir: &Path, old: &Path) -> Result<(), Error> {
@@ -132,25 +122,13 @@ fn adopt(dir: &Path, old: &Path) -> Result<(), Error> {
 }
 ```
 
-Relocation moves the file's bytes unchanged and never overwrites: an occupied destination returns
-`Error::Conflict`. `Error::SourceRetained` means the copy succeeded but the old file could not be removed.
+Relocation moves the file's bytes unchanged and never overwrites: an occupied destination returns `Error::Conflict`. `Error::SourceRetained` means the copy succeeded but the old file could not be removed.
 
-Nothing migrates automatically. The configuration interface does no scanning for settings files and applies no
-overrides. Whether to relocate, along with defaults and validation, is up to you. See
-[§5 of the specification](SPEC.md#5-optional-repository-configuration-files) for the full interface and errors.
+Nothing migrates automatically. The configuration interface does no scanning for settings files and applies no overrides. Whether to relocate, along with defaults and validation, is up to you. See [§5 of the specification](SPEC.md#5-optional-repository-configuration-files) for the full interface and errors. The feature uses the published [ccutillib-interfaces](https://crates.io/crates/ccutillib-interfaces) crate.
 
 ### Non-Rust callers: `cc-config`
 
-Non-Rust callers can invoke the optional `cc-config` subprocess, which uses the same Rust file operations. The
-Rust dependency pin above predates this binary. For a checkout containing it, use the landed revision
-`de39617041ba3a7b44ba19e852e2d97c0fbd672d`. From the checkout root, choose an absolute disposable directory for
-`CARGO_TARGET_DIR` and run:
-
-```sh
-CARGO_TARGET_DIR=/absolute/path/to/disposable-target make test-one DIR=crates/ccutillib GROUP=integration "kind_args=--test config_adapter" CARGO_TEST_ARGS="--features config-file"
-```
-
-The executable is under that target directory at `debug/cc-config`. Pass each argument separately:
+Non-Rust callers can invoke the optional `cc-config` subprocess from the source repository; its executable is not included in the published `ccutillib` crate. It uses the same Rust file operations. Pass each argument separately:
 
 ```text
 cc-config path DIR PRODUCT
@@ -159,36 +137,15 @@ cc-config write DIR PRODUCT
 cc-config relocate DIR PRODUCT OLD
 ```
 
-Only `write` reads stdin: provide one UTF-8 TOML document through EOF. `read` emits UTF-8 TOML, preserving values
-rather than formatting or comments; `path` emits the path and a newline. Successful writes and relocations are
-silent. Relocation is explicit, preserves the source bytes and never overwrites an occupied destination.
+Only `write` reads stdin: provide one UTF-8 TOML document through EOF. `read` emits UTF-8 TOML, preserving values rather than formatting or comments; `path` emits the path and a newline. Successful writes and relocations are silent. Relocation is explicit, preserves the source bytes and never overwrites an occupied destination.
 
-Branch on the exit status, not stdout length or diagnostic text: a missing file on `read` returns `3`, an empty
-TOML file is a valid empty table and returns `0`, and malformed TOML returns `6`. Other statuses distinguish
-invalid arguments (`2`), conflict (`4`), a copied destination with source retained (`5`), and other I/O or
-internal failure (`1`). Discard partial output after a failure. See [§5.4](SPEC.md#54-cc-config-subprocess) for
-the complete protocol.
+Branch on the exit status, not stdout length or diagnostic text: a missing file on `read` returns `3`, an empty TOML file is a valid empty table and returns `0`, and malformed TOML returns `6`. Other statuses distinguish invalid arguments (`2`), conflict (`4`), a copied destination with source retained (`5`), and other I/O or internal failure (`1`). Discard partial output after a failure. See [§5.4](SPEC.md#54-cc-config-subprocess) for the complete protocol.
 
 ## Where the checks end
 
 - [Descriptor validation](crates/ccutillib/src/validate_descriptor.rs) covers names, absolute binary and source paths, the relay, port, control characters, skill and hook paths, hook events, service commands and tool names.
 - Path checks operate on text. The caller must handle filesystem permissions, symlinks and whether the files exist.
 - The caller owns installation, client configuration and service registration. The [specification](SPEC.md) also describes planned functionality.
-
-## Build and contribute
-
-Use stable Rust with Cargo, Clippy and Make. From a fresh clone, run these commands in the repository root.
-
-```sh
-cargo fetch --locked
-make test GROUP=all
-make check
-make clean
-```
-
-The Make checks run offline. To focus on a single tier, use `make test GROUP=unit` or `make test GROUP=integration`. The optional `make tingclean` removes the checkout's Ting indexes separately from Cargo build products.
-
-When proposing a rule, include a valid descriptor, a failing example and the expected override behavior. For a platform change, include the target OS and architecture so others can reproduce it on a different host.
 
 ## The Code Chi family
 
